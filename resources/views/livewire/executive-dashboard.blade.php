@@ -39,6 +39,8 @@
             </div>
         </div>
     </div>
+
+    {{-- KPIs --}}
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-sm">
             <div>
@@ -105,7 +107,8 @@
                             @forelse($heatmapData as $indId => $registros)
                                 @php
                                     $first = $registros->first();
-                                    $meta = $first->meta ?? 1;
+                                    $meta = $first->meta ?? 0;
+                                    $desc = \App\Livewire\ExecutiveDashboard::esDescendente($first->sentido ?? null);
                                     $meses = $registros->pluck('valor', 'mes')->toArray();
                                     $mesesAplicables = match (
                                         strtolower(trim($first->frecuencia_nombre ?? 'mensual'))
@@ -123,13 +126,28 @@
                                         {{ $first->indicador_nombre }}
                                         <span class="text-[9px] text-slate-400 block font-normal">
                                             {{ $first->frecuencia_nombre ?? 'Mensual' }}
+                                            <span
+                                                title="{{ $desc ? 'Descendente: menor es mejor' : 'Ascendente: mayor es mejor' }}"
+                                                class="font-bold {{ $desc ? 'text-violet-500' : 'text-sky-500' }}">
+                                                {{ $desc ? '↓' : '↑' }}
+                                            </span>
                                         </span>
                                     </td>
                                     @foreach (range(1, 12) as $mes)
                                         @php
                                             $aplica = in_array($mes, $mesesAplicables, true);
                                             $val = $meses[$mes] ?? null;
-                                            $pct = $val !== null && $meta > 0 ? ($val / $meta) * 100 : null;
+
+                                            $pct = null;
+                                            if ($val !== null) {
+                                                if ($desc) {
+                                                    // Descendente: menor es mejor. Valor <= 0 = cumplido; tope 200%.
+                                                    $pct = $val <= 0 ? 100 : min(($meta / $val) * 100, 200);
+                                                } elseif ($meta > 0) {
+                                                    // Ascendente: mayor es mejor.
+                                                    $pct = ($val / $meta) * 100;
+                                                }
+                                            }
 
                                             if (!$aplica) {
                                                 // Mes fuera de la periodicidad del indicador: no es alerta, es normal.
@@ -147,7 +165,8 @@
                                             }
                                         @endphp
                                         <td class="text-center p-0.5">
-                                            <div class="w-full py-1 rounded text-[9px] font-bold {{ $bg }}">
+                                            <div title="{{ $aplica && $pct !== null ? round($pct) . '% de cumplimiento' : '' }}"
+                                                class="w-full py-1 rounded text-[9px] font-bold {{ $bg }}">
                                                 {{ $aplica ? $val ?? '-' : '·' }}
                                             </div>
                                         </td>
@@ -178,9 +197,15 @@
                     reportar</span>
                 <span class="flex items-center gap-1"><span
                         class="w-2.5 h-2.5 rounded bg-slate-50 border border-slate-200"></span> No aplica (·)</span>
+                <span class="flex items-center gap-1">
+                    <span class="font-bold text-sky-500">↑</span> mayor es mejor
+                    <span class="font-bold text-violet-500 ml-1">↓</span> menor es mejor
+                </span>
             </div>
         </div>
+        
 
+        {{-- Comparativa Interanual --}}
         <div
             class="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between shadow-sm">
             @if ($heatmapData->isNotEmpty() && $indicadorInfo)
@@ -227,7 +252,6 @@
         </div>
     </div>
 
-
     @if ($heatmapData->isNotEmpty())
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
 
@@ -261,7 +285,6 @@
         </div>
     @endif
 
-    {{-- Script Chart.js unificado --}}
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         document.addEventListener('livewire:initialized', () => {
@@ -270,56 +293,36 @@
             let chartRanking = null;
             let chartMacro = null;
 
+            const ejesBase = () => ({
+                x: { grid: { color: '#e2e8f0' }, ticks: { color: '#64748b' } },
+                y: { grid: { color: '#e2e8f0' }, ticks: { color: '#64748b' } }
+            });
+            const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
             Livewire.on('update-executive-charts', (event) => {
                 const payload = Array.isArray(event) ? event[0] : event;
 
-                // 1. Interanual Chart
+                // 1. Interanual
                 const canvasInteranual = document.getElementById('interanualChart');
                 if (canvasInteranual) {
                     if (!chartInteranual) {
                         chartInteranual = new Chart(canvasInteranual.getContext('2d'), {
                             type: 'line',
-                            data: {
-                                labels: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago',
-                                    'Sep', 'Oct', 'Nov', 'Dic'
-                                ],
-                                datasets: []
-                            },
+                            data: { labels: meses, datasets: [] },
                             options: {
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 plugins: {
-                                    legend: {
-                                        labels: {
-                                            color: '#475569',
-                                            font: {
-                                                size: 10
-                                            }
-                                        }
-                                    }
+                                    legend: { labels: { color: '#475569', font: { size: 10 } } }
                                 },
-                                scales: {
-                                    x: {
-                                        grid: {
-                                            color: '#e2e8f0'
-                                        },
-                                        ticks: {
-                                            color: '#64748b'
-                                        }
-                                    },
-                                    y: {
-                                        grid: {
-                                            color: '#e2e8f0'
-                                        },
-                                        ticks: {
-                                            color: '#64748b'
-                                        }
-                                    }
-                                }
+                                scales: ejesBase()
                             }
                         });
                     }
-                    
+
+                    const sentidoTxt = payload.interanual.descendente ?
+                        '↓ menor es mejor' : '↑ mayor es mejor';
+
                     chartInteranual.data.datasets = [{
                             label: `Año ${payload.interanual.anioActual}`,
                             data: payload.interanual.actual,
@@ -340,7 +343,7 @@
                             spanGaps: true
                         },
                         {
-                            label: `Meta (${payload.interanual.meta})`,
+                            label: `Meta (${payload.interanual.meta}) ${sentidoTxt}`,
                             data: Array(12).fill(payload.interanual.meta),
                             borderColor: '#ef4444',
                             borderDash: [5, 5],
@@ -351,27 +354,20 @@
                     chartInteranual.update();
                 }
 
+                // 2. Semáforo
                 const canvasSemaforo = document.getElementById('semaforoChart');
                 if (canvasSemaforo) {
                     if (!chartSemaforo) {
                         chartSemaforo = new Chart(canvasSemaforo.getContext('2d'), {
                             type: 'doughnut',
-                            data: {
-                                labels: ['En Meta', 'En Riesgo', 'Crítico'],
-                                datasets: []
-                            },
+                            data: { labels: ['En Meta', 'En Riesgo', 'Crítico'], datasets: [] },
                             options: {
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 plugins: {
                                     legend: {
                                         position: 'bottom',
-                                        labels: {
-                                            color: '#475569',
-                                            font: {
-                                                size: 10
-                                            }
-                                        }
+                                        labels: { color: '#475569', font: { size: 10 } }
                                     }
                                 }
                             }
@@ -385,41 +381,21 @@
                     chartSemaforo.update();
                 }
 
+                // 3. Ranking por área
                 const canvasRanking = document.getElementById('rankingChart');
                 if (canvasRanking) {
                     if (!chartRanking) {
                         chartRanking = new Chart(canvasRanking.getContext('2d'), {
                             type: 'bar',
-                            data: {
-                                labels: [],
-                                datasets: []
-                            },
+                            data: { labels: [], datasets: [] },
                             options: {
                                 indexAxis: 'y',
                                 responsive: true,
                                 maintainAspectRatio: false,
-                                plugins: {
-                                    legend: {
-                                        display: false
-                                    }
-                                },
+                                plugins: { legend: { display: false } },
                                 scales: {
-                                    x: {
-                                        grid: {
-                                            color: '#e2e8f0'
-                                        },
-                                        ticks: {
-                                            color: '#64748b'
-                                        }
-                                    },
-                                    y: {
-                                        grid: {
-                                            display: false
-                                        },
-                                        ticks: {
-                                            color: '#475569'
-                                        }
-                                    }
+                                    x: { grid: { color: '#e2e8f0' }, ticks: { color: '#64748b' } },
+                                    y: { grid: { display: false }, ticks: { color: '#475569' } }
                                 }
                             }
                         });
@@ -433,43 +409,18 @@
                     chartRanking.update();
                 }
 
+                // 4. Macro mensual
                 const canvasMacro = document.getElementById('macroChart');
                 if (canvasMacro) {
                     if (!chartMacro) {
                         chartMacro = new Chart(canvasMacro.getContext('2d'), {
                             type: 'bar',
-                            data: {
-                                labels: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago',
-                                    'Sep', 'Oct', 'Nov', 'Dic'
-                                ],
-                                datasets: []
-                            },
+                            data: { labels: meses, datasets: [] },
                             options: {
                                 responsive: true,
                                 maintainAspectRatio: false,
-                                plugins: {
-                                    legend: {
-                                        display: false
-                                    }
-                                },
-                                scales: {
-                                    x: {
-                                        grid: {
-                                            color: '#e2e8f0'
-                                        },
-                                        ticks: {
-                                            color: '#64748b'
-                                        }
-                                    },
-                                    y: {
-                                        grid: {
-                                            color: '#e2e8f0'
-                                        },
-                                        ticks: {
-                                            color: '#64748b'
-                                        }
-                                    }
-                                }
+                                plugins: { legend: { display: false } },
+                                scales: ejesBase()
                             }
                         });
                     }
@@ -484,4 +435,5 @@
             });
         });
     </script>
+</div>
 </div>

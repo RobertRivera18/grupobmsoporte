@@ -40,7 +40,6 @@ class Post extends Model
     protected function image(): Attribute
     {
         return new Attribute(
-            // get: fn() => $this->image_path ?? 'https://img.freepik.com/premium-vector/default-image-icon-vector-missing-picture-page-website-design-mobile-app-no-photo-available_87543-11093.jpg'
             get: function () {
                 if ($this->image_path) {
                     if (substr($this->image_path, 0, 8) === 'https://') {
@@ -93,7 +92,6 @@ class Post extends Model
             $sort = $filters['order'] === 'new' ? 'desc' : 'asc';
             $query->orderBy('published_at', $sort);
         }, function ($query) {
-            // Orden por defecto si no se especifica el filtro 'order'
             $query->orderBy('published_at', 'desc');
         })->when($filters['tag'] ?? null, function ($query, $tag) {
             $query->whereHas('tags', function ($query) use ($tag) {

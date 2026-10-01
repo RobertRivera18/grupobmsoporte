@@ -24,7 +24,6 @@ class Equipos extends Model
         return $this->belongsToMany(User::class, 'equipos_user', 'equipo_id', 'user_id');
     }
 
-
     public function cuadrilla()
     {
         return $this->belongsToMany(Cuadrilla::class, 'equipos_cuadrilla', 'equipo_id', 'cuadrilla_id')
@@ -37,7 +36,6 @@ class Equipos extends Model
             ->withPivot(['id', 'fecha_inicio', 'fecha_fin', 'motivo_desasignacion'])
             ->withTimestamps();
     }
-
 
     public function cuadrillaActiva()
     {

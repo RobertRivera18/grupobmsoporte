@@ -1,8 +1,4 @@
 <div class="space-y-6">
-
-    {{-- ============================= --}}
-    {{-- HEADER CON AÑO --}}
-    {{-- ============================= --}}
     <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 sm:p-8">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
 
@@ -18,7 +14,8 @@
                     </h3>
 
                     <p class="text-slate-500 text-sm">
-                        Registro de valores para el año <span class="font-semibold text-slate-800">{{ $anio->anio }}</span>
+                        Registro de valores para el año <span
+                            class="font-semibold text-slate-800">{{ $anio->anio }}</span>
                     </p>
 
                     @if ($anio->ultima_revision)
@@ -35,7 +32,8 @@
 
             {{-- Sección derecha (Año destacado) --}}
             <div class="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3">
-                <div class="bg-slate-50/80 border border-slate-200/80 px-6 py-3 rounded-2xl w-full sm:w-auto text-center">
+                <div
+                    class="bg-slate-50/80 border border-slate-200/80 px-6 py-3 rounded-2xl w-full sm:w-auto text-center">
                     <p class="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Año fiscal</p>
                     <p class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
                         {{ $anio->anio }}
@@ -65,14 +63,13 @@
                 </p>
             </div>
         </div>
-
-        {{-- Tabla responsive --}}
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead class="bg-slate-50/50 border-b border-slate-100">
                     <tr>
                         @foreach ($periodos as $nombre)
-                            <th class="px-4 py-3.5 text-center font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
+                            <th
+                                class="px-4 py-3.5 text-center font-semibold text-slate-500 uppercase tracking-wider text-[11px]">
                                 {{ $nombre }}
                             </th>
                         @endforeach
@@ -108,7 +105,7 @@
             </table>
         </div>
 
-        {{-- Leyenda --}}
+       
         <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50/50">
             <div class="flex items-center gap-2 text-xs text-slate-500">
                 <i class="fas fa-info-circle text-slate-400"></i>
@@ -117,9 +114,7 @@
         </div>
     </div>
 
-    {{-- ============================= --}}
-    {{-- MENSAJE ÉXITO --}}
-    {{-- ============================= --}}
+
     @if (session()->has('message'))
         <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 5000)"
             class="bg-emerald-50/90 border border-emerald-200/80 p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
@@ -138,11 +133,9 @@
         </div>
     @endif
 
-    {{-- ============================= --}}
-    {{-- GRÁFICA Y REVIEWS --}}
-    {{-- ============================= --}}
+
     <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 sm:p-8">
-        @livewire('grafica-indicador', ['anio' => $anio], key('grafica-' . $anio->id))
+        @livewire('grafica-indicador', ['anio' => $anio], key('grafica-' . $anio->id . '-' . md5(json_encode($valores))))
     </div>
 
     <div class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 sm:p-8">

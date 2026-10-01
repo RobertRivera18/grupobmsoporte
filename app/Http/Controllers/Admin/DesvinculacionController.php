@@ -12,11 +12,7 @@ class DesvinculacionController extends Controller
 {
     public function index()
     {
-        $solicitudes = SolicitudDesvinculacion::with(['user', 'cuadrilla'])
-            ->latest()
-            ->paginate(10);
-
-        return view('admin.desvinculacion.index', compact('solicitudes'));
+        return view('admin.desvinculacion.index');
     }
     public function create()
     {
@@ -35,14 +31,36 @@ class DesvinculacionController extends Controller
     public function show(SolicitudDesvinculacion $desvinculacion)
     {
         Gate::authorize('view', $desvinculacion);
-        $desvinculacion->load(['user', 'cuadrilla', 'equiposDetalle']);
-        $equiposAsignados = $desvinculacion->cuadrilla ? $desvinculacion->cuadrilla->equipos : collect();
+        $desvinculacion->load([
+            'user.equipos',
+            'cuadrilla.equiposActivos',
+            'equiposDetalle.equipo' 
+        ]);
+
+        if ($desvinculacion->equiposDetalle->isNotEmpty()) {
+            $equiposAsignados = $desvinculacion->equiposDetalle->map(function ($detalle) {
+                $equipo = $detalle->equipo;
+                if ($equipo) {
+                    $equipo->destino = $detalle->destino;
+                    $equipo->observaciones = $detalle->observaciones;
+                }
+                return $equipo;
+            })->filter()->values();
+        } else {
+            $equiposCuadrilla = $desvinculacion->cuadrilla?->equiposActivos ?? collect();
+            $equiposUsuario   = $desvinculacion->user?->equipos ?? collect();
+
+            $equiposAsignados = $equiposCuadrilla
+                ->concat($equiposUsuario)
+                ->unique('id')
+                ->values();
+        }
+
         return view('admin.desvinculacion.show', [
             'solicitud'        => $desvinculacion,
             'equiposAsignados' => $equiposAsignados,
         ]);
     }
-
     //Cambiar Entrega Credecial/Uniformes
     public function updateTalentoHumano(Request $request, $id)
     {
@@ -71,71 +89,69 @@ class DesvinculacionController extends Controller
     }
 
     public function generarActaLiberacion(SolicitudDesvinculacion $desvinculacion)
-{
-    require_once app_path('Libraries/tbs_class.php');
-    require_once app_path('Libraries/tbs_plugin_opentbs.php');
-    $templateName = 'acta_liberacion.docx';
-    $templatePath = public_path('templates/' . $templateName);
+    {
+        require_once app_path('Libraries/tbs_class.php');
+        require_once app_path('Libraries/tbs_plugin_opentbs.php');
+        $templateName = 'acta_liberacion.docx';
+        $templatePath = public_path('templates/' . $templateName);
 
-    if (!file_exists($templatePath)) {
-        return back()->with('error', "La plantilla {$templateName} no existe en public/templates.");
-    }
-
-    $desvinculacion->loadMissing(['user', 'equiposDetalle.equipo']);
-    $usuario = $desvinculacion->user;
-
-    if (!$usuario) {
-        return back()->with('error', "La solicitud no tiene un usuario asociado.");
-    }
-
-    if ($desvinculacion->equiposDetalle->isEmpty()) {
-        $textoObservacion = 'EL COLABORADOR NO POSEE ASIGNACIÓN DE EQUIPOS NI VALORES PENDIENTES';
-    } else {
-        $observacionesConDetalle = $desvinculacion->equiposDetalle
-            ->filter(function ($detalle) {
-                $obs = trim($detalle->observaciones ?? $detalle->observacion ?? '');
-                return !empty($obs) && !in_array(mb_strtolower($obs), ['sin observaciones', 'sin novedad', 'ninguna', 'n/a', 'ok']);
-            })
-            ->map(function ($detalle) {
-                $obs = trim($detalle->observaciones ?? $detalle->observacion);
-                $nombreEquipo = $detalle->equipo->nombre
-                    ?? $detalle->equipo->descripcion
-                    ?? $detalle->nombre_equipo
-                    ?? 'Equipo';
-
-                return "{$nombreEquipo}: {$obs}";
-            });
-
-        if ($observacionesConDetalle->isNotEmpty()) {
-            $textoObservacion = $observacionesConDetalle->implode(' | ');
-        } else {
-            $textoObservacion = 'NO EXISTE PENDIENTE';
+        if (!file_exists($templatePath)) {
+            return back()->with('error', "La plantilla {$templateName} no existe en public/templates.");
         }
+
+        $desvinculacion->loadMissing(['user', 'equiposDetalle.equipo']);
+        $usuario = $desvinculacion->user;
+
+        if (!$usuario) {
+            return back()->with('error', "La solicitud no tiene un usuario asociado.");
+        }
+
+        if ($desvinculacion->equiposDetalle->isEmpty()) {
+            $textoObservacion = 'EL COLABORADOR NO POSEE ASIGNACIÓN DE EQUIPOS NI VALORES PENDIENTES';
+        } else {
+            $observacionesConDetalle = $desvinculacion->equiposDetalle
+                ->filter(function ($detalle) {
+                    $obs = trim($detalle->observaciones ?? $detalle->observacion ?? '');
+                    return !empty($obs) && !in_array(mb_strtolower($obs), ['sin observaciones', 'sin novedad', 'ninguna', 'n/a', 'ok']);
+                })
+                ->map(function ($detalle) {
+                    $obs = trim($detalle->observaciones ?? $detalle->observacion);
+                    $nombreEquipo = $detalle->equipo->nombre
+                        ?? $detalle->equipo->descripcion
+                        ?? $detalle->nombre_equipo
+                        ?? 'Equipo';
+
+                    return "{$nombreEquipo}: {$obs}";
+                });
+
+            if ($observacionesConDetalle->isNotEmpty()) {
+                $textoObservacion = $observacionesConDetalle->implode(' | ');
+            } else {
+                $textoObservacion = 'NO EXISTE PENDIENTE';
+            }
+        }
+
+        $TBS = new \clsTinyButStrong();
+        $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
+        $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
+
+        $fechaHoy = now()->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
+        $TBS->MergeField('fecha', $fechaHoy);
+        $TBS->MergeField('cedula', $usuario->cedula ?? 'N/A');
+        $TBS->MergeField('nombres', mb_strtoupper($usuario->name ?? 'N/A'));
+        $TBS->MergeField('contrato', '-');
+        $TBS->MergeField('observacion', mb_strtoupper($textoObservacion));
+
+        $folderPath = public_path('actas/liberaciones');
+        if (!file_exists($folderPath)) {
+            mkdir($folderPath, 0755, true);
+        }
+
+        $nombreLimpio = str_replace(' ', '_', strtolower($usuario->name ?? 'colaborador'));
+        $fileName   = 'acta_liberacion_' . $nombreLimpio . '_' . now()->format('Ymd_His') . '.docx';
+        $savePath   = $folderPath . '/' . $fileName;
+        $TBS->Show(OPENTBS_FILE, $savePath);
+
+        return response()->download($savePath, $fileName)->deleteFileAfterSend(true);
     }
-
-    $TBS = new \clsTinyButStrong();
-    $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
-    $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
-
-    $fechaHoy = now()->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
-    $TBS->MergeField('fecha', $fechaHoy);
-    $TBS->MergeField('cedula', $usuario->cedula ?? 'N/A');
-    $TBS->MergeField('nombres', mb_strtoupper($usuario->name ?? 'N/A'));
-    $TBS->MergeField('contrato', '-');
-    $TBS->MergeField('observacion', mb_strtoupper($textoObservacion));
-
-    $folderPath = public_path('actas/liberaciones');
-    if (!file_exists($folderPath)) {
-        mkdir($folderPath, 0755, true);
-    }
-
-    $nombreLimpio = str_replace(' ', '_', strtolower($usuario->name ?? 'colaborador'));
-    $fileName   = 'acta_liberacion_' . $nombreLimpio . '_' . now()->format('Ymd_His') . '.docx';
-    $savePath   = $folderPath . '/' . $fileName;
-    $TBS->Show(OPENTBS_FILE, $savePath);
-
-    return response()->download($savePath, $fileName)->deleteFileAfterSend(true);
-}
-
-    
 }

@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpWord\TemplateProcessor;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-
-
 class UsuariosEquipos extends Component
 {
     use WithPagination, WithFileUploads;
@@ -35,7 +33,6 @@ class UsuariosEquipos extends Component
     public $tieneComprobante = false;
 
 
-    //Carga los equipos disponibles en el modal
     public function getEquiposDisponiblesProperty()
     {
         return Equipos::query()
@@ -71,7 +68,6 @@ class UsuariosEquipos extends Component
 
         $TBS = new \clsTinyButStrong;
         $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
-
         $templatePath = public_path('templates/acta_entregaequipo.docx');
         $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
 
@@ -112,8 +108,6 @@ class UsuariosEquipos extends Component
         $savePath = public_path('actas/entrega_equiposUsuarios/' . $fileName);
 
         $TBS->Show(OPENTBS_FILE, $savePath);
-
-        // Abrir el archivo en nueva pestaña
         return response()->file($savePath, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'Content-Disposition' => 'inline; filename="' . $fileName . '"'
@@ -164,14 +158,12 @@ class UsuariosEquipos extends Component
         $this->dispatch('openModalEquipos');
     }
 
-    // Resetear la página al limpiar la búsqueda
     public function limpiar_page()
     {
         $this->reset('equipoPage');
         $this->resetPage('page');
     }
 
-    // Resetear paginación al buscar
     public function updatingSearch()
     {
         $this->resetPage();
@@ -184,10 +176,7 @@ class UsuariosEquipos extends Component
         $user = User::find($this->userIdSeleccionado);
 
         if ($user) {
-            // Relación actual
             $user->equipos()->attach($equipoId);
-
-            // Registrar en historial
             HistorialAsignacion::create([
                 'equipo_id' => $equipoId,
                 'user_id' => $user->id,
@@ -204,8 +193,6 @@ class UsuariosEquipos extends Component
         $this->resetPage('equipoPage');
     }
 
-
-    // Eliminar el equipo asignado de un usuario
     public function eliminarEquipo($userId, $equipoId)
     {
         $user = User::find($userId);
@@ -230,7 +217,6 @@ class UsuariosEquipos extends Component
     }
 
 
-    //Descargar archivo comprobante
     public function descargarArchivo($userId)
     {
         $user = User::find($userId);
@@ -249,13 +235,10 @@ class UsuariosEquipos extends Component
     }
 
 
-    //Funcion para generar qr
     public function generar_qr($userId)
     {
         require_once app_path('Libraries/barcode.php');
-
         $user = User::find($userId);
-
         if (!$user) {
             $this->dispatch('error', message: 'Usuario no encontrado.');
             return;
@@ -400,7 +383,6 @@ public function descargarComprobante()
             'ratio'  => true
         ]);
 
-        // 1. Mapear los equipos dinámicamente
         $equipos = $user->equipos->values()->map(fn($equipo, $index) => [
             'numero'      => $index + 1,
             'descripcion' => $equipo->nombre ?? 'N/A',
@@ -408,8 +390,6 @@ public function descargarComprobante()
             'modelo'      => $equipo->modelo ?? 'N/A',
             'serie'       => $equipo->serie ?? 'N/A',
         ])->toArray();
-
-        // En caso de que el usuario no tenga equipos asignados, dejamos 1 fila por defecto
         if (count($equipos) === 0) {
             $equipos[] = [
                 'numero'      => 1,
@@ -419,11 +399,7 @@ public function descargarComprobante()
                 'serie'       => 'N/A',
             ];
         }
-
-        // 2. Clonar la fila en la plantilla Word usando la variable 'descripcion'
         $templateProcessor->cloneRow('descripcion', count($equipos));
-
-        // 3. Reemplazar los valores dinámicamente usando la sintaxis ${variable#indice}
         foreach ($equipos as $index => $equipo) {
             $row = $index + 1;
             $templateProcessor->setValue("\${numero#$row}", $equipo['numero']);

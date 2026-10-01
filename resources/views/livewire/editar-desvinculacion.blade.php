@@ -1,5 +1,6 @@
 <div class="max-w-5xl mx-auto mt-8 space-y-6">
 
+    <!-- Header / Info del Colaborador -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div class="flex items-center gap-4">
             <div class="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 font-bold text-lg shrink-0">
@@ -18,7 +19,11 @@
                     @endif
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    Cuadrilla: <span class="font-medium text-slate-700">{{ $solicitud->cuadrilla->cua_nombre ?? ($solicitud->cuadrilla ? 'Cuadrilla #' . $solicitud->cuadrilla->id : 'Sin asignación activa') }}</span>
+                    @if($solicitud->cuadrilla)
+                        Cuadrilla: <span class="font-medium text-slate-700">{{ $solicitud->cuadrilla->cua_nombre ?? 'Cuadrilla #' . $solicitud->cuadrilla->id }}</span>
+                    @else
+                        Asignación: <span class="font-medium text-slate-700 bg-slate-100 text-slate-600 px-2 py-0.5 rounded">Usuario Administrativo</span>
+                    @endif
                 </p>
             </div>
         </div>

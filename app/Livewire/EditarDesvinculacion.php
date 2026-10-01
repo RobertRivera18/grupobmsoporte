@@ -26,13 +26,17 @@ class EditarDesvinculacion extends Component
     public function mount($solicitudId)
     {
         $this->solicitud = SolicitudDesvinculacion::with([
-            'user',
-            'cuadrilla.equipos',
+            'user.equipos',
+            'cuadrilla.equiposActivos',
             'equiposDetalle'
         ])->findOrFail($solicitudId);
-
         $this->observaciones = $this->solicitud->observaciones ?? '';
-        $this->equiposAsignados = $this->solicitud->cuadrilla?->equipos ?? collect();
+        $equiposCuadrilla = $this->solicitud->cuadrilla?->equiposActivos ?? collect();
+        $equiposUsuario   = $this->solicitud->user?->equipos ?? collect();
+        $this->equiposAsignados = $equiposCuadrilla
+            ->concat($equiposUsuario)
+            ->unique('id')
+            ->values();
 
         foreach (($this->solicitud->equiposDetalle ?? []) as $eqDetalle) {
             $this->destinoEquipos[$eqDetalle->equipo_id] = $eqDetalle->destino;
@@ -59,12 +63,13 @@ class EditarDesvinculacion extends Component
     {
         $this->solicitud->update([
             'observaciones' => 'Colaborador no registra equipos asignados. Proceso completado.',
-            'etapa'         => 'completado'
+            'etapa'         => 'completada Por Sistemas'
         ]);
 
-        $this->dispatch('swal', 
-            title: '¡Proceso Completado!', 
-            text: 'La solicitud ha sido marcada como completada sin equipos asignados.', 
+        $this->dispatch(
+            'swal',
+            title: '¡Proceso Completado!',
+            text: 'La solicitud ha sido marcada como completada sin equipos asignados.',
             icon: 'success'
         );
     }
@@ -76,7 +81,14 @@ class EditarDesvinculacion extends Component
 
             foreach ($this->equiposAsignados as $equipo) {
                 $destinoKey = $this->destinoEquipos[$equipo->id] ?? 'faltante';
-                $observacionEquipo = $this->observacionesEquipos[$equipo->id] ?? null;
+
+                $observacionIngresada = trim($this->observacionesEquipos[$equipo->id] ?? '');
+
+                if (!empty($observacionIngresada)) {
+                    $observacionEquipo = $observacionIngresada;
+                } else {
+                    $observacionEquipo = ($destinoKey === 'entregado') ? 'Entregado' : 'Faltante / No Devuelto';
+                }
 
                 SolicitudDesvinculacionEquipo::create([
                     'solicitud_desvinculacion_id' => $this->solicitud->id,
@@ -89,7 +101,7 @@ class EditarDesvinculacion extends Component
 
         $this->solicitud->update([
             'observaciones' => $this->observaciones,
-            'etapa'         => 'completado'
+            'etapa'         => 'completado por Sistemas'
         ]);
 
         $this->dispatch('swal', title: '¡Guardado!', text: 'Disposición y observaciones registradas correctamente.', icon: 'success');
@@ -99,6 +111,7 @@ class EditarDesvinculacion extends Component
     {
         require_once app_path('Libraries/tbs_class.php');
         require_once app_path('Libraries/tbs_plugin_opentbs.php');
+
         $templateName = $tipoActa === 'descargo'
             ? 'descargo_cuadrilla_equipo.docx'
             : 'liberacion_cuadrilla_equipo.docx';
@@ -115,6 +128,11 @@ class EditarDesvinculacion extends Component
         $colaboradores = $cuadrilla ? $cuadrilla->users->take(2)->values() : collect();
         $nombres = $colaboradores->pluck('name')->toArray();
         $cedulas = $colaboradores->pluck('cedula')->toArray();
+
+        $nombreColaborador1 = $nombres[0] ?? ($this->solicitud->user->name ?? 'N/A');
+        $cedulaColaborador1 = $cedulas[0] ?? ($this->solicitud->user->cedula ?? 'N/A');
+        $nombreCuadrilla    = $cuadrilla->cua_nombre ?? $this->solicitud->user->name ?? 'N/A';
+
         $equipos = [];
 
         foreach ($this->equiposAsignados as $equipo) {
@@ -146,12 +164,12 @@ class EditarDesvinculacion extends Component
         $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
 
         $TBS->MergeField('fecha', now()->format('d/m/Y'));
-        $TBS->MergeField('cuadrilla.colaborador1', $nombres[0] ?? ($this->solicitud->user->name ?? 'N/A'));
+        $TBS->MergeField('cuadrilla.colaborador1', $nombreColaborador1);
         $TBS->MergeField('cuadrilla.colaborador2', $nombres[1] ?? 'N/A');
-        $TBS->MergeField('cuadrilla.cedula1', $cedulas[0] ?? ($this->solicitud->user->cedula ?? 'N/A'));
+        $TBS->MergeField('cuadrilla.cedula1', $cedulaColaborador1);
         $TBS->MergeField('cuadrilla.cedula2', $cedulas[1] ?? 'N/A');
-        $TBS->MergeField('cuadrilla.nombre', $cuadrilla->cua_nombre ?? 'N/A');
-        $TBS->MergeField('usu.nombre', $cuadrilla->cua_nombre ?? 'N/A');
+        $TBS->MergeField('cuadrilla.nombre', $nombreCuadrilla);
+        $TBS->MergeField('usu.nombre', $nombreCuadrilla);
 
         foreach ($equipos as $index => $equipo) {
             $TBS->MergeField("equipos.descripcion_$index", $equipo['descripcion']);
@@ -166,7 +184,7 @@ class EditarDesvinculacion extends Component
             mkdir($folderPath, 0755, true);
         }
 
-        $cleanName = str_replace(' ', '_', strtolower($cuadrilla->cua_nombre ?? $this->solicitud->user->name ?? 'colaborador'));
+        $cleanName = str_replace(' ', '_', strtolower($nombreCuadrilla));
         $prefijo   = $tipoActa === 'descargo' ? 'acta_descargo_' : 'acta_liberacion_';
         $fileName  = $prefijo . $cleanName . '_' . now()->format('Ymd_His') . '.docx';
         $savePath  = $folderPath . '/' . $fileName;

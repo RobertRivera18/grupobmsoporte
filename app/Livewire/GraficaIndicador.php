@@ -9,8 +9,6 @@ class GraficaIndicador extends Component
 {
     public IndicadorAnio $anio;
 
-    protected $listeners = ['update-grafica' => 'actualizarGrafica'];
-
     public $labels = [];
     public $valores = [];
     public $metaBase = 0;
@@ -23,41 +21,31 @@ class GraficaIndicador extends Component
 
     public function cargarDatos()
     {
+        $this->anio->loadMissing('indicador.frecuencia');
 
         $periodos = match ($this->anio->indicador->frecuencia_id) {
-            1 => ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'],
-            2 => ['1er Trimestre', '2do Trimestre', '3er Trimestre', '4to Trimestre'],
-            3 => ['1er Semestre', '2do Semestre'],
-            4 => ['Anual'],
+            1 => [1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril', 5 => 'Mayo', 6 => 'Junio',
+                  7 => 'Julio', 8 => 'Agosto', 9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'],
+            2 => [1 => '1er Trimestre', 2 => '2do Trimestre', 3 => '3er Trimestre', 4 => '4to Trimestre'],
+            3 => [1 => '1er Semestre', 2 => '2do Semestre'],
+            4 => [1 => 'Anual'],
             default => [],
         };
 
-        $this->labels = $periodos;
+        $guardados = $this->anio->seguimientos()->pluck('valor', 'mes');
+        $this->labels = array_values($periodos);
+        $this->valores = array_map(
+            fn($periodo) => isset($guardados[$periodo]) ? (float) $guardados[$periodo] : null,
+            array_keys($periodos)
+        );
 
-        $this->valores = [];
-
-        foreach ($this->anio->seguimientos()->orderBy('mes')->get() as $seg) {
-            $this->valores[] = $seg->valor;
-        }
-
-        // Llenar nulos si faltan períodos
-        while (count($this->valores) < count($this->labels)) {
-            $this->valores[] = null;
-        }
-
-        $this->metaBase = $this->anio->meta;
-    }
-
-    public function actualizarGrafica()
-    {
-        $this->anio->refresh();
-        $this->cargarDatos();
+        $this->metaBase = (float) ($this->anio->meta ?? 0);
     }
 
     public function render()
     {
-        $frecuencia = $this->anio->indicador->frecuencia->nombre;
-
-        return view('livewire.grafica-indicador', compact('frecuencia'));
+        return view('livewire.grafica-indicador', [
+            'frecuencia' => $this->anio->indicador->frecuencia->nombre,
+        ]);
     }
 }

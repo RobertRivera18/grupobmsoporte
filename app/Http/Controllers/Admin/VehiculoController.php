@@ -10,11 +10,7 @@ class VehiculoController extends Controller
 {
     public function index()
     {
-        $vehiculos = Vehiculo::with(['movimientos' => function ($query) {
-            $query->latest()->first();
-        }])->get();
-
-        return view('admin.vehiculos.index', compact('vehiculos'));
+        return view('admin.vehiculos.index');
     }
 
     public function show($id)
@@ -25,7 +21,7 @@ class VehiculoController extends Controller
 
         return view('admin.vehiculos.show', compact('vehiculo'));
     }
-  public function inspeccionar(Vehiculo $vehiculo)
+    public function inspeccionar(Vehiculo $vehiculo)
     {
         return view('admin.vehiculos.inspeccionar', compact('vehiculo'));
     }

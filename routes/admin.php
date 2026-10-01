@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\IncidenteController;
 use App\Http\Controllers\Admin\IndumentariaController;
 use App\Http\Controllers\Admin\IngresoIndumentariaController;
 use App\Http\Controllers\Admin\KardexIndumentariaController;
+use App\Http\Controllers\Admin\MantenimientosEquiposController;
 use App\Http\Controllers\Admin\MantenimientosVehiculosController;
 use App\Http\Controllers\Admin\RevisionesVehiculares;
 use App\Http\Controllers\Admin\SalidaEquiposController;
@@ -242,8 +243,6 @@ Route::patch('/desvinculaciones/{id}/talento-humano', [DesvinculacionController:
 Route::get('desvinculacion/{desvinculacion}/acta-liberacion', [DesvinculacionController::class, 'generarActaLiberacion'])
     ->name('admin.desvinculacion.acta-liberacion');
 
-Route::get('desvinculacion/{desvinculacion}/acta-liberacionBodega', [DesvinculacionBodega::class, 'generarActaLiberacion'])
-    ->name('admin.desvinculacion.acta-liberacion');
 
 Route::get('/desvinculaciones/{solicitud}/bodega', DesvinculacionBodega::class)
     ->name('admin.desvinculacion.bodega');
@@ -297,3 +296,12 @@ Route::prefix('capacitacion')->group(function () {
         ->name('admin.capacitacion.courses.certificate');
 });
 Route::get('/enrollments', EnrollmentsIndex::class)->name('admin.enrollments.index');
+
+
+/*
+|--------------------------------------------------------------------------
+| Módulo de Equipos a Usuarios
+|--------------------------------------------------------------------------
+*/
+Route::resource('/mantenimientoEquipos', MantenimientosEquiposController::class)
+    ->names('admin.mantenimientoEquipos');

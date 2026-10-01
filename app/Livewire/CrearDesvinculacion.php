@@ -47,7 +47,7 @@ class CrearDesvinculacion extends Component
 
         $puedeGestionarTTHH = auth()->user()->can('gestionarTalentoHumano', SolicitudDesvinculacion::class);
         if (!$puedeGestionarTTHH && ($this->devolverCredencial || $this->devolverUniforme)) {
-            abort(403, 'Acci車n no autorizada: No tienes permisos para gestionar credenciales ni uniformes.');
+            abort(403, 'Accion no autorizada: No tienes permisos para gestionar credenciales ni uniformes.');
         }
         $credencialFinal = $puedeGestionarTTHH ? $this->devolverCredencial : false;
         $uniformeFinal   = $puedeGestionarTTHH ? $this->devolverUniforme : false;

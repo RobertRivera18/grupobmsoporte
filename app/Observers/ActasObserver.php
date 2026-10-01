@@ -48,12 +48,9 @@ class ActasObserver
     }
     public function deleting(Actas $acta)
     {
-        // Eliminar imagen principal
         if ($acta->imagen_path && Storage::disk('public')->exists($acta->imagen_path)) {
             Storage::disk('public')->delete($acta->imagen_path);
         }
-
-        // Eliminar archivo firmado si existe
         if ($acta->ruta_firma && Storage::disk('public')->exists($acta->ruta_firma)) {
             Storage::disk('public')->delete($acta->ruta_firma);
         }

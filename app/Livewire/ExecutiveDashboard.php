@@ -21,6 +21,8 @@ class ExecutiveDashboard extends Component
     ];
 
     private const PANEL_CACHE_SEGUNDOS = 30;
+    public const SENTIDOS_DESCENDENTES = ['descendente', 'inverso'];
+    private const RATIO_MAX_DESCENDENTE = 2;
 
     public function mount()
     {
@@ -47,6 +49,30 @@ class ExecutiveDashboard extends Component
     public function selectIndicador($id)
     {
         $this->selectedIndicadorId = $id;
+    }
+
+    public static function esDescendente(?string $sentido): bool
+    {
+        return in_array(strtolower(trim($sentido ?? '')), self::SENTIDOS_DESCENDENTES, true);
+    }
+
+
+    private function ratioSql(string $i = 'i', string $ia = 'ia'): string
+    {
+        $res = "CAST({$ia}.resultado_obtenido AS DECIMAL(10,2))";
+        $max = self::RATIO_MAX_DESCENDENTE;
+        $lista = "'" . implode("','", self::SENTIDOS_DESCENDENTES) . "'";
+
+        return "
+            CASE
+                WHEN LOWER(TRIM({$i}.sentido)) IN ({$lista}) THEN
+                    CASE
+                        WHEN {$res} <= 0 THEN 1
+                        ELSE LEAST({$ia}.meta / {$res}, {$max})
+                    END
+                WHEN {$ia}.meta > 0 THEN {$res} / {$ia}.meta
+            END
+        ";
     }
 
     private function mesesAplicables(?string $frecuenciaNombre): array
@@ -88,6 +114,7 @@ class ExecutiveDashboard extends Component
     {
         return now()->addSeconds(self::PANEL_CACHE_SEGUNDOS);
     }
+
     private function reconciliarIndicadorSeleccionado()
     {
         $idsValidos = $this->baseIndicadoresAnioQuery()
@@ -105,18 +132,18 @@ class ExecutiveDashboard extends Component
             "dashboard:metricas:{$this->panelCacheSufijo()}",
             $this->panelCacheTtl(),
             function () {
+                $ratio = $this->ratioSql();
+
                 $sub = $this->baseIndicadoresAnioQuery()->selectRaw("
                     ia.resultado_obtenido,
                     ia.meta,
-                    CASE WHEN ia.meta > 0
-                        THEN (CAST(ia.resultado_obtenido AS DECIMAL(10,2)) / ia.meta)
-                    END as ratio
+                    {$ratio} as ratio
                 ");
 
                 $row = DB::query()->fromSub($sub, 't')
                     ->selectRaw("
                         AVG(ratio) * 100 as cumplimiento_global,
-                        SUM(CASE WHEN resultado_obtenido < meta THEN 1 ELSE 0 END) as en_rojo,
+                        SUM(CASE WHEN ratio < 1 THEN 1 ELSE 0 END) as en_rojo,
                         SUM(CASE WHEN ratio >= 1 THEN 1 ELSE 0 END) as en_meta,
                         SUM(CASE WHEN ratio BETWEEN 0.85 AND 0.999999 THEN 1 ELSE 0 END) as en_riesgo,
                         SUM(CASE WHEN ratio < 0.85 THEN 1 ELSE 0 END) as critico
@@ -163,6 +190,7 @@ class ExecutiveDashboard extends Component
                         'i.id as indicador_id',
                         'i.nombre as indicador_nombre',
                         'i.area_id',
+                        'i.sentido',
                         'ia.meta',
                         'ia.resultado_obtenido',
                         'f.nombre as frecuencia_nombre',
@@ -190,6 +218,7 @@ class ExecutiveDashboard extends Component
             return [$indicadorInfo, $chartActual, $chartAnterior, $metaActual];
         }
 
+        // i.* ya incluye i.sentido
         $indicadorInfo = DB::table('indicadores as i')
             ->leftJoin('frecuencias_indicadores as f', 'i.frecuencia_id', '=', 'f.id')
             ->where('i.id', $this->selectedIndicadorId)
@@ -263,11 +292,14 @@ class ExecutiveDashboard extends Component
             "dashboard:ranking:{$this->panelCacheSufijo()}",
             $this->panelCacheTtl(),
             function () {
+                $ratio = $this->ratioSql();
+
+                // Se quitó "ia.meta > 0": un indicador descendente puede tener meta 0
+                // (ej. 0 accidentes). Los ratios NULL (ascendente sin meta) los ignora AVG().
                 $rankingQuery = DB::table('areas as a')
                     ->join('indicadores as i', 'a.id', '=', 'i.area_id')
                     ->join('indicadores_anio as ia', 'i.id', '=', 'ia.indicador_id')
-                    ->where('ia.anio', $this->selectedAnio)
-                    ->where('ia.meta', '>', 0);
+                    ->where('ia.anio', $this->selectedAnio);
 
                 if ($this->selectedArea !== 'todas') {
                     $rankingQuery->where('a.id', $this->selectedArea);
@@ -278,7 +310,7 @@ class ExecutiveDashboard extends Component
 
                 return $rankingQuery
                     ->groupBy('a.id', 'a.nombre')
-                    ->select('a.nombre', DB::raw('ROUND(AVG((CAST(ia.resultado_obtenido AS DECIMAL(10,2)) / ia.meta) * 100), 1) as promedio'))
+                    ->select('a.nombre', DB::raw("ROUND(AVG({$ratio}) * 100, 1) as promedio"))
                     ->orderByDesc('promedio')
                     ->get();
             }
@@ -339,6 +371,7 @@ class ExecutiveDashboard extends Component
                 'label' => $indicadorInfo->nombre ?? 'Indicador',
                 'anioActual' => $this->selectedAnio,
                 'anioAnterior' => $this->selectedAnio - 1,
+                'descendente' => self::esDescendente($indicadorInfo->sentido ?? null),
             ],
             'semaforo' => [
                 $metricas->en_meta,

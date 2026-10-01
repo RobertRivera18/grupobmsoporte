@@ -54,13 +54,11 @@ class EntregaCredenciales extends Component
     {
         $this->tiposContratos = TipoContrato::all();
     }
-    //Abre modal para seleccionar el tipo de acta a crear (Credenciales/Equipos)
     public function crearActa()
     {
         $this->open = true;
     }
 
-    // Carga los colaboradores disponibles en el modal
     public function getColaboradoresDisponiblesProperty()
     {
         return User::where('name', 'like', '%' . $this->searchColaboradores . '%')
@@ -72,38 +70,11 @@ class EntregaCredenciales extends Component
         $this->resetPage();
     }
 
-
-    // Resetear la página al limpiar la búsqueda
     public function limpiar_page()
     {
         $this->resetPage('actasPage');
         $this->resetPage('colaboradoresPage');
     }
-
-
-
-
-    // public function asignarColaborador($colaboradorId)
-    // {
-    //     DB::beginTransaction();
-
-    //     try {
-
-    //         Actas::create([
-    //             'user_id' => $colaboradorId,
-    //             'fecha_entrega' => Carbon::now(),
-    //         ]);
-
-    //         $this->reset(['open', 'searchColaboradores', 'UserPage']);
-    //         DB::commit();
-    //         session()->flash('message', 'Acta creada correctamente.');
-    //     } catch (\Exception $e) {
-    //         DB::rollBack();
-    //         session()->flash('error', 'Ocurrió un error al asignar el colaborador.');
-    //     }
-    //     $this->searchColaboradores = '';
-    //     $this->resetPage('colaboradoresPage');
-    // }
 
     public function crearNuevoColaborador()
     {
@@ -113,33 +84,25 @@ class EntregaCredenciales extends Component
         ]);
 
         try {
-            // Generar base para email (nombre limpio)
-            $nombreLimpio = Str::slug($this->nuevo_nombre, '.'); // ej: "juan.perez"
+            $nombreLimpio = Str::slug($this->nuevo_nombre, '.'); 
             $baseEmail = $nombreLimpio;
             $email = $baseEmail . '@coprbm.com';
-
-            // Si ya existe ese email, agregar sufijo numérico hasta que sea único
             $contador = 0;
-            while (\App\Models\User::where('email', $email)->exists()) {
+            while (User::where('email', $email)->exists()) {
                 $contador++;
                 $email = $baseEmail . $contador . '@coprbm.com';
             }
 
-            // Crear usuario asignando atributos uno por uno (evita problemas con fillable)
             $usuario = new \App\Models\User();
             $usuario->name = $this->nuevo_nombre;
             $usuario->cedula = $this->nuevo_cedula;
             $usuario->email = $email;
-            // Asignar una contraseña por defecto segura (puedes cambiarla)
             $usuario->password = bcrypt(Str::random(10));
             $usuario->save();
-
-            // Seleccionar y abrir modal de acta
             $this->colaboradorSeleccionado = $usuario->id;
             $this->modalDatosActa = true;
             $this->open = false;
 
-            // Limpiar campos y notificar
             $this->reset(['nuevo_nombre', 'nuevo_cedula']);
             session()->flash('message', 'Colaborador creado correctamente y seleccionado.');
         } catch (\Exception $e) {
@@ -166,7 +129,6 @@ class EntregaCredenciales extends Component
     try {
         $rutaImagen = null;
 
-        // 📸 Procesar imagen
         if ($this->imagen) {
             $manager = new ImageManager(new Driver());
             $img = $manager->read($this->imagen->getRealPath());
@@ -246,7 +208,6 @@ class EntregaCredenciales extends Component
         $TBS = new \clsTinyButStrong;
         $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
         $templatePath = public_path('templates/acta.docx');
-        // Verificación de existencia del template
         if (!file_exists($templatePath)) {
             $this->dispatch('error', message: 'Plantilla no encontrada.');
             return;
@@ -258,20 +219,13 @@ class EntregaCredenciales extends Component
         $nombre = str_replace(' ', '', $colaborador->name);
         $fecha = date('d/m/Y');
         $cedula = $colaborador->cedula;
-
-        // Insertar datos en la plantilla
         $TBS->MergeField('pro.colaborador', $colaborador->name ?? 'Sin nombre');
         $TBS->MergeField('pro.cedula', $cedula ?? 'Sin cedula');
         $TBS->MergeField('pro.fecha', $fecha);
 
-
-        // Nombre del archivo con nombre del colaborador y fecha
         $fileName = "acta_credencial_{$nombre}_" . date('d_m_Y') . ".docx";
         $savePath = public_path("actas/actaCredencial/" . $fileName);
-
-        // Guardar el archivo generado
         $TBS->Show(OPENTBS_FILE, $savePath);
-
         if (file_exists($savePath)) {
             return response()->download($savePath)->deleteFileAfterSend();
         } else {
@@ -302,12 +256,9 @@ class EntregaCredenciales extends Component
         }
 
         $nombreArchivo = 'comprobanteFirmado' . $acta->user->name . '_' . time() . '.' . $this->archivo->getClientOriginalExtension();
-
         $ruta = $this->archivo->storeAs('actas/actaCredencial', $nombreArchivo, 'public');
-
         $acta->ruta_firma = 'actas/actaCredencial/' . $nombreArchivo;
         $acta->save();
-
         $this->reset(['archivo', 'upload', 'actaSeleccionada']);
         $this->dispatch('swal', [
             'icon' => 'success',
@@ -327,8 +278,6 @@ class EntregaCredenciales extends Component
         }
 
         $rutaAbsoluta = storage_path('app/public/' . $acta->ruta_firma);
-
-
         if (!file_exists($rutaAbsoluta)) {
             $this->dispatch('error', message: 'Archivo no encontrado en el servidor.');
             return;

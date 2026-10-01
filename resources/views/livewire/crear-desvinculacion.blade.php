@@ -64,6 +64,7 @@
                         <span class="text-xs font-bold text-gray-800 mt-0.5 block">
                             {{ $cuadrillaAsignada->cua_nombre ?? 'Sin cuadrilla activa' }}
                         </span>
+                        
                     </div>
                 </div>
 

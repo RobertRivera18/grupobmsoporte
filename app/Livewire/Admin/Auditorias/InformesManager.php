@@ -171,6 +171,9 @@ class InformesManager extends Component
         $fechaAuditoria = $auditoria?->fecha_inicio
             ? \Carbon\Carbon::parse($auditoria->fecha_inicio)->format('d/m/Y')
             : 'N/A';
+        $fechaInforme = $informe?->updated_at
+            ? \Carbon\Carbon::parse($auditoria->fecha_inicio)->format('d/m/Y')
+            : 'N/A';
 
         $templatePath = public_path('templates/nueva.docx');
 
@@ -192,8 +195,8 @@ class InformesManager extends Component
         $template->setValue('fecha', now()->format('d/m/Y'));
         $template->setValue('area', htmlspecialchars($areaNombre));
         $template->setValue('fecha_inicio', $fechaAuditoria);
+        $template->setValue('fecha_informe', $fechaInforme);
 
-        // 🔥 SOLO descripcion usa Quill
         $template->setValue('resumen', htmlspecialchars($informe->resumen ?? ''));
         $template->setValue('descripcion', $this->limpiarHtml($informe->descripcion));
 

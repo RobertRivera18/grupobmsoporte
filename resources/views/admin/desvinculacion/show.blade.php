@@ -5,6 +5,7 @@
 ]">
     <div class="max-w-7xl mx-auto my-6 px-4 sm:px-6 space-y-6">
 
+        <!-- Encabezado y Acciones Principal -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
                 <h1 class="text-xl font-bold text-slate-900">Detalles de Desvinculación</h1>
@@ -18,8 +19,10 @@
                 </a>
 
                 @php
-                    $tieneEquipos = $solicitud->equiposDetalle->isNotEmpty();
-                    $puedeGenerarActa = !$tieneEquipos || $solicitud->equiposDetalle->isNotEmpty();
+                    $tieneEquipos = $equiposAsignados->isNotEmpty();
+                    $tieneDetalles = $solicitud->equiposDetalle->isNotEmpty();
+                    // Puede generar el acta si no tiene equipos asignados OR si ya completó el detalle de recepción
+                    $puedeGenerarActa = !$tieneEquipos || $tieneDetalles;
                 @endphp
 
                 <a href="{{ route('admin.desvinculacion.acta-liberacion', $solicitud->id) }}"
@@ -36,6 +39,7 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Columna Izquierda: Talento Humano y Observaciones -->
             <div class="space-y-6">
 
                 <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
@@ -46,7 +50,7 @@
                         <p class="text-xs text-slate-500 mt-0.5">Gestión y actualización de entrega de activos</p>
                     </div>
 
-                    {{-- Formulario para actualizar el estado de credencial y uniforme --}}
+                    <!-- Formulario para actualizar el estado de credencial y uniforme -->
                     <form action="{{ route('admin.desvinculacion.update-talento-humano', $solicitud->id) }}"
                         method="POST" class="space-y-3">
                         @csrf
@@ -99,7 +103,6 @@
                     </form>
                 </div>
 
-
                 @if ($solicitud->observaciones)
                     <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2">
                         <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -114,15 +117,16 @@
 
             </div>
 
+            <!-- Columna Derecha: Disposición de Equipos y Comprobante -->
             <div class="lg:col-span-2 space-y-6">
 
                 <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                     <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                         <div>
                             <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                <i class="fas fa-laptop-code text-indigo-600"></i> Disposición de Equipos (Sistemas)
+                                <i class="fas fa-laptop-code text-indigo-600"></i> Disposición de Equipos (Sistemas / Bodega)
                             </h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Verificación de activos asignados al usuario</p>
+                            <p class="text-xs text-slate-500 mt-0.5">Verificación de activos asignados al colaborador y su cuadrilla</p>
                         </div>
                         <span class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
                             Total: {{ $equiposAsignados->count() }}
@@ -183,7 +187,7 @@
                         <div
                             class="p-8 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50 text-slate-500 text-xs">
                             <i class="fas fa-inbox text-2xl text-slate-300 mb-2 block"></i>
-                            Sin equipos asignados a esta cuadrilla.
+                            Sin equipos asignados a este usuario ni a su cuadrilla.
                         </div>
                     @endif
                 </div>
@@ -226,5 +230,4 @@
 
         </div>
     </div>
-    {{-- @livewire('desvinculacion-bodega', ['solicitud' => $solicitud]) --}}
 </x-admin-layout>

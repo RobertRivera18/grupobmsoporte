@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Vehiculo extends Model
 {
@@ -14,16 +16,26 @@ class Vehiculo extends Model
         'modelo',
         'color'
     ];
-    public function incidentes()
+
+    public function incidentes(): HasMany
     {
         return $this->hasMany(Incidente::class, 'vehiculo_id');
     }
 
-    public function movimientos()
+    public function movimientos(): HasMany
     {
         return $this->hasMany(MovimientoVehiculo::class, 'vehiculo_id');
     }
-    public function inspecciones()
+
+    /**
+     * Obtiene únicamente el último movimiento del vehículo.
+     */
+    public function ultimoMovimiento(): HasOne
+    {
+        return $this->hasOne(MovimientoVehiculo::class, 'vehiculo_id')->latestOfMany();
+    }
+
+    public function inspecciones(): HasMany
     {
         return $this->hasMany(VehiculoInspeccion::class);
     }
