@@ -1,124 +1,130 @@
 <?php
 
 namespace App\Livewire;
-
 use App\Models\Equipos;
 use App\Models\HistorialAsignacion;
 use App\Models\User;
-use Livewire\Component;
-use Livewire\WithPagination;
-use Livewire\WithFileUploads;
-use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpWord\TemplateProcessor;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+use PhpOffice\PhpWord\TemplateProcessor;
+
 class UsuariosEquipos extends Component
 {
     use WithPagination, WithFileUploads;
 
+    private const CARPETA_ACTAS = 'actas/entrega_equiposUsuarios';
+    private const MIN_FILAS_ACTA = 7;
+
     public $search = '';
     public $searchEquipos = '';
-    public $open = false;
-    public $upload = false;
-    public $qr = false;
-    public $userIdSeleccionado = null;
-    public $page;
-    public $equipoPage;
-    public $archivo;
-    public $modalFirma = false;
-    public $user_id_firma = null;
-    public $descargar = false;
-    public $userDescarga = null;
-    public $tieneFirma = false;
-    public $tieneComprobante = false;
 
+    public bool $open = false;
+    public bool $upload = false;
+    public bool $descargar = false;
+    public bool $modalFirma = false;
+
+    public $userIdSeleccionado = null;
+    public $user_id_firma = null;
+    public $userIdDescarga = null;
+    public bool $tieneFirma = false;
+    public bool $tieneComprobante = false;
+    public $archivo;
+
+    public function updatingSearch()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSearchEquipos()
+    {
+        $this->resetPage('equipoPage');
+    }
 
     public function getEquiposDisponiblesProperty()
     {
         return Equipos::query()
-            ->where([
-                ['datos', 1],
-                ['estado', 1],
-            ])
+            ->select('id', 'nombre', 'marca', 'modelo', 'serie')
+            ->where('datos', 1)
+            ->where('estado', 1)
             ->whereDoesntHave('users')
-            ->when($this->searchEquipos, function ($query) {
-                $search = '%' . $this->searchEquipos . '%';
-                $query->where(function ($q) use ($search) {
-                    $q->where('nombre', 'like', $search)
-                        ->orWhere('serie', 'like', $search)
-                        ->orWhere('marca', 'like', $search)
-                        ->orWhere('modelo', 'like', $search);
+            ->when(trim($this->searchEquipos), function ($query, $texto) {
+                $query->where(function ($q) use ($texto) {
+                    foreach (['nombre', 'serie', 'marca', 'modelo'] as $campo) {
+                        $q->orWhere($campo, 'like', "%{$texto}%");
+                    }
                 });
             })
             ->paginate(10, ['*'], 'equipoPage');
     }
 
+    /* ---------------- Equipos ---------------- */
 
-    public function generar($userId)
+    public function agregarEquipo($userId)
     {
-        require_once app_path('Libraries/tbs_class.php');
-        require_once app_path('Libraries/tbs_plugin_opentbs.php');
+        $this->userIdSeleccionado = $userId;
+        $this->reset('searchEquipos');
+        $this->resetPage('equipoPage');
+        $this->open = true;
+    }
 
-        $user = User::with('equipos')->find($userId);
+    public function asignarEquipo($equipoId)
+    {
+        $user = User::find($this->userIdSeleccionado);
+
+        if (!$user) {
+            $this->dispatch('error', message: 'Usuario no encontrado.');
+            return;
+        }
+        if (!Equipos::whereKey($equipoId)->whereDoesntHave('users')->exists()) {
+            $this->dispatch('error', message: 'El equipo ya no está disponible.');
+            return;
+        }
+
+        DB::transaction(function () use ($user, $equipoId) {
+            $user->equipos()->attach($equipoId);
+            HistorialAsignacion::create([
+                'equipo_id' => $equipoId,
+                'user_id' => $user->id,
+                'fecha_asignacion' => now(),
+            ]);
+        });
+        $this->dispatch('success', message: 'Equipo asignado correctamente.');
+    }
+
+    public function eliminarEquipo($userId, $equipoId)
+    {
+        $user = User::find($userId);
 
         if (!$user) {
             $this->dispatch('error', message: 'Usuario no encontrado.');
             return;
         }
 
-        $TBS = new \clsTinyButStrong;
-        $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
-        $templatePath = public_path('templates/acta_entregaequipo.docx');
-        $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
+        DB::transaction(function () use ($user, $equipoId) {
+            $user->equipos()->detach($equipoId);
+            HistorialAsignacion::where('equipo_id', $equipoId)
+                ->where('user_id', $user->id)
+                ->whereNull('fecha_desasignacion')
+                ->latest()
+                ->first()
+                    ?->forceFill(['fecha_desasignacion' => now()])
+                ->save();
+        });
 
-        $nombreCompleto = $user->name;
-        $cedula = $user->cedula;
-        $equipos = [];
-
-        foreach ($user->equipos as $equipo) {
-            $equipos[] = [
-                'descripcion' => $equipo->nombre ?? 'N/A',
-                'marca' => $equipo->marca ?? 'N/A',
-                'modelo' => $equipo->modelo ?? 'N/A',
-                'serie' => $equipo->serie ?? 'N/A',
-            ];
-        }
-
-        while (count($equipos) < 7) {
-            $equipos[] = [
-                'descripcion' => 'N/A',
-                'marca' => 'N/A',
-                'modelo' => 'N/A',
-                'serie' => 'N/A',
-            ];
-        }
-
-        $TBS->MergeField('usu.nombre', $nombreCompleto);
-        $TBS->MergeField('cedula', $cedula);
-        $TBS->MergeField('fecha', date('d/m/Y'));
-
-        foreach ($equipos as $index => $equipo) {
-            $TBS->MergeField("equipos.descripcion_$index", $equipo['descripcion']);
-            $TBS->MergeField("equipos.marca_$index", $equipo['marca']);
-            $TBS->MergeField("equipos.modelo_$index", $equipo['modelo']);
-            $TBS->MergeField("equipos.serie_$index", $equipo['serie']);
-        }
-
-        $fileName = 'acta_entrega_equipo_' . str_replace(' ', '_', strtolower($nombreCompleto)) . '_' . date('Ymd') . '.docx';
-        $savePath = public_path('actas/entrega_equiposUsuarios/' . $fileName);
-
-        $TBS->Show(OPENTBS_FILE, $savePath);
-        return response()->file($savePath, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'Content-Disposition' => 'inline; filename="' . $fileName . '"'
-        ]);
+        $this->dispatch('success', message: 'Equipo eliminado correctamente.');
     }
 
-
-
+    /* ---------------- Comprobantes y descargas ---------------- */
 
     public function uploadFile($userId)
     {
+        $this->reset('archivo');
+        $this->resetValidation();
         $this->userIdSeleccionado = $userId;
         $this->upload = true;
     }
@@ -129,7 +135,6 @@ class UsuariosEquipos extends Component
             'archivo' => 'required|mimes:pdf,doc,docx,png,jpg,jpeg|max:50240',
         ]);
 
-
         $user = User::find($this->userIdSeleccionado);
 
         if (!$user) {
@@ -137,312 +142,236 @@ class UsuariosEquipos extends Component
             return;
         }
 
-        $nombreArchivo = 'comprobante_' . $user->id . '_' . time() . '.' . $this->archivo->getClientOriginalExtension();
-
-        $ruta = $this->archivo->storeAs('actas/entrega_equiposUsuarios', $nombreArchivo, 'public');
-
-        $user->ruta_comprobante = 'actas/entrega_equiposUsuarios/' . $nombreArchivo;
+        $nombre = 'comprobante_' . $user->id . '_' . time() . '.' . $this->archivo->extension();
+        $user->ruta_comprobante = $this->archivo->storeAs(self::CARPETA_ACTAS, $nombre, 'public');
         $user->save();
 
         $this->reset(['archivo', 'upload', 'userIdSeleccionado']);
         $this->dispatch('swal', [
             'icon' => 'success',
             'title' => '¡Bien hecho!',
-            'text' => 'Los requerimientos se han actualizado correctamente.'
+            'text' => 'El archivo se ha subido correctamente.',
         ]);
     }
-    public function agregarEquipo($userId)
-    {
-        $this->userIdSeleccionado = $userId;
-        $this->open = true;
-        $this->dispatch('openModalEquipos');
-    }
-
-    public function limpiar_page()
-    {
-        $this->reset('equipoPage');
-        $this->resetPage('page');
-    }
-
-    public function updatingSearch()
-    {
-        $this->resetPage();
-    }
-
-
-
-    public function asignarEquipo($equipoId)
-    {
-        $user = User::find($this->userIdSeleccionado);
-
-        if ($user) {
-            $user->equipos()->attach($equipoId);
-            HistorialAsignacion::create([
-                'equipo_id' => $equipoId,
-                'user_id' => $user->id,
-                'fecha_asignacion' => now(),
-            ]);
-
-            $this->dispatch('success', message: 'Equipo asignado correctamente.');
-        } else {
-            $this->dispatch('error', message: 'Usuario no encontrado.');
-        }
-
-        $this->reset(['userIdSeleccionado']);
-        $this->searchEquipos = '';
-        $this->resetPage('equipoPage');
-    }
-
-    public function eliminarEquipo($userId, $equipoId)
-    {
-        $user = User::find($userId);
-
-        if ($user) {
-            $user->equipos()->detach($equipoId);
-            $asignacion = HistorialAsignacion::where('equipo_id', $equipoId)
-                ->where('user_id', $userId)
-                ->whereNull('fecha_desasignacion')
-                ->latest()
-                ->first();
-
-            if ($asignacion) {
-                $asignacion->fecha_desasignacion = now();
-                $asignacion->save();
-            }
-
-            $this->dispatch('success', message: 'Equipo eliminado correctamente.');
-        } else {
-            $this->dispatch('error', message: 'Usuario no encontrado.');
-        }
-    }
-
-
-    public function descargarArchivo($userId)
-    {
-        $user = User::find($userId);
-        if (!$user || !$user->ruta_firma) {
-            $this->dispatch('error', message: 'No hay ningún acta o firma registrada para este usuario.');
-            return;
-        }
-
-        $rutaAbsoluta = public_path($user->ruta_firma);
-        if (!file_exists($rutaAbsoluta)) {
-            $this->dispatch('error', message: 'El archivo firmado no existe en el servidor.');
-            return;
-        }
-        $nombreDescarga = 'Acta_Entrega_' . Str::slug($user->name) . '.docx';
-        return response()->download($rutaAbsoluta, $nombreDescarga);
-    }
-
-
-    public function generar_qr($userId)
-    {
-        require_once app_path('Libraries/barcode.php');
-        $user = User::find($userId);
-        if (!$user) {
-            $this->dispatch('error', message: 'Usuario no encontrado.');
-            return;
-        }
-        $url_qr = url("/equipoInfo/{$user->id}");
-        $generator = new \barcode_generator();
-        $svg = $generator->render_svg("qr", $url_qr, "");
-        $nombreSeguro = Str::slug($user->name);
-        $qrFileName = "qr_{$user->id}_{$nombreSeguro}.svg";
-        $qrStoragePath = "qrcodes/{$qrFileName}";
-        if ($user->qr_codigo && Storage::exists($user->qr_codigo) && $user->qr_codigo !== $qrStoragePath) {
-            Storage::delete($user->qr_codigo);
-        }
-        if (!Storage::exists('qrcodes')) {
-            Storage::makeDirectory('qrcodes');
-        }
-        Storage::put($qrStoragePath, $svg);
-        $user->qr_codigo = $qrStoragePath;
-        $user->save();
-    }
-
-    public function ver_qr($userId)
-    {
-        $this->userIdSeleccionado = User::find($userId);
-        if ($this->userIdSeleccionado && $this->userIdSeleccionado->qr_codigo) {
-            $this->qr = true;
-        } else {
-            $this->qr = true;
-            session()->flash('message', 'Este usuario no tiene código QR.');
-        }
-    }
-
-    public function abrirModalFirma($userId)
-    {
-        $this->user_id_firma = $userId;
-        $this->modalFirma = true;
-    }
-
 
     public function abrirModalDescargas($userId)
     {
         $user = User::find($userId);
 
+        $this->userIdDescarga = $user?->id;
+        $this->tieneFirma = $user && $this->rutaFirma($user) !== null;
+        $this->tieneComprobante = $user && $this->rutaComprobante($user) !== null;
+        $this->descargar = $this->tieneFirma || $this->tieneComprobante;
+
+        if (!$this->descargar) {
+            $this->dispatch('error', message: 'No existen archivos para descargar.');
+        }
+    }
+
+    public function descargarFirma()
+    {
+        $user = User::find($this->userIdDescarga);
+        $ruta = $user ? $this->rutaFirma($user) : null;
+
+        if (!$ruta) {
+            $this->dispatch('error', message: 'El acta firmada no existe.');
+            return;
+        }
+
+        return response()->download($ruta, 'Acta_Entrega_' . Str::slug($user->name) . '.docx');
+    }
+
+    public function descargarComprobante()
+    {
+        $user = User::find($this->userIdDescarga);
+        $ruta = $user ? $this->rutaComprobante($user) : null;
+
+        if (!$ruta) {
+            $this->dispatch('error', message: 'El comprobante no existe.');
+            return;
+        }
+
+        return response()->download($ruta);
+    }
+
+    /* ---------------- Actas ---------------- */
+
+    public function generar($userId)
+    {
+        $user = User::with('equipos')->find($userId);
+
         if (!$user) {
             $this->dispatch('error', message: 'Usuario no encontrado.');
             return;
         }
 
-        $this->userDescarga = $user;
+        require_once app_path('Libraries/tbs_class.php');
+        require_once app_path('Libraries/tbs_plugin_opentbs.php');
 
-        $this->tieneFirma = !empty($user->ruta_firma)
-            && file_exists(public_path($user->ruta_firma));
+        $TBS = new \clsTinyButStrong;
+        $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
+        $TBS->LoadTemplate(public_path('templates/acta_entregaequipo.docx'), OPENTBS_ALREADY_UTF8);
 
-        $this->tieneComprobante = !empty($user->ruta_comprobante)
-            && file_exists(storage_path('app/public/' . $user->ruta_comprobante));
+        $TBS->MergeField('usu.nombre', $user->name);
+        $TBS->MergeField('cedula', $user->cedula);
+        $TBS->MergeField('fecha', date('d/m/Y'));
 
-        if (!$this->tieneFirma && !$this->tieneComprobante) {
-            $this->dispatch('error', message: 'No existen archivos para descargar.');
-            return;
+        foreach ($this->filasEquipos($user, self::MIN_FILAS_ACTA) as $i => $fila) {
+            foreach (['descripcion', 'marca', 'modelo', 'serie'] as $campo) {
+                $TBS->MergeField("equipos.{$campo}_$i", $fila[$campo]);
+            }
         }
 
-        $this->descargar = true;
+        $ruta = $this->rutaNuevaActa('acta_entrega_equipo_', $user);
+        $TBS->Show(OPENTBS_FILE, $ruta);
+
+        return response()->download($ruta);
     }
-
-    public function descargarFirma()
-{
-    if (!$this->userDescarga) {
-        return;
-    }
-
-    $ruta = public_path($this->userDescarga->ruta_firma);
-
-    if (!file_exists($ruta)) {
-        $this->dispatch('error', message: 'El acta firmada no existe.');
-        return;
-    }
-
-    return response()->download(
-        $ruta,
-        'Acta_Entrega_' . Str::slug($this->userDescarga->name) . '.docx'
-    );
-}
-
-public function descargarComprobante()
-{
-    if (!$this->userDescarga) {
-        return;
-    }
-
-    $ruta = storage_path('app/public/' . $this->userDescarga->ruta_comprobante);
-
-    if (!file_exists($ruta)) {
-        $this->dispatch('error', message: 'El comprobante no existe.');
-        return;
-    }
-
-    return response()->download($ruta);
-}
 
     public function guardarYDescargarFirmado($dataUrl)
     {
-        if (!$this->user_id_firma) {
-            $this->dispatch('error', message: 'No se ha seleccionado un usuario.');
+        $user = User::with('equipos')->find($this->user_id_firma);
+
+        if (!$user) {
+            $this->dispatch('error', message: 'Usuario no encontrado.');
             return;
         }
 
-        $imageParts = explode(";base64,", $dataUrl);
-        if (count($imageParts) < 2) {
+        $prefijo = 'data:image/png;base64,';
+        $imagen = str_starts_with((string) $dataUrl, $prefijo)
+            ? base64_decode(substr($dataUrl, strlen($prefijo)), true)
+            : false;
+
+        if ($imagen === false) {
             $this->dispatch('error', message: 'Formato de firma inválido.');
             return;
         }
 
-        $imageBase64 = base64_decode($imageParts[1]);
-        $tempDir = storage_path('app/temp_firmas');
-        if (!File::exists($tempDir)) {
-            File::makeDirectory($tempDir, 0755, true);
+        $plantilla = public_path('templates/acta_entregaequipo_nuevo.docx');
+        if (!File::exists($plantilla)) {
+            $this->dispatch('error', message: 'Plantilla no encontrada.');
+            return;
         }
 
-        $tempImagePath = $tempDir . '/firma_' . $this->user_id_firma . '_' . time() . '.png';
-        File::put($tempImagePath, $imageBase64);
+        File::ensureDirectoryExists(storage_path('app/temp_firmas'));
+        $temporal = storage_path('app/temp_firmas/firma_' . $user->id . '_' . uniqid() . '.png');
+        File::put($temporal, $imagen);
 
-        $user = User::with('equipos')->find($this->user_id_firma);
+        try {
+            $template = new TemplateProcessor($plantilla);
+            $template->setValue('nombre', $user->name);
+            $template->setValue('cedula', $user->cedula ?? 'N/A');
+            $template->setValue('fecha', date('d/m/Y'));
+            $template->setImageValue('firma', ['path' => $temporal, 'width' => 200, 'height' => 60, 'ratio' => true]);
+
+            $filas = $this->filasEquipos($user, 1);
+            $template->cloneRow('descripcion', count($filas));
+
+            foreach ($filas as $i => $fila) {
+                $n = $i + 1;
+                $template->setValue("numero#$n", $n);
+                foreach (['descripcion', 'marca', 'modelo', 'serie'] as $campo) {
+                    $template->setValue("{$campo}#$n", $fila[$campo]);
+                }
+            }
+
+            $ruta = $this->rutaNuevaActa('acta_firmada_', $user);
+            $template->saveAs($ruta);
+        } finally {
+            File::delete($temporal);
+        }
+
+        $user->ruta_firma = self::CARPETA_ACTAS . '/' . basename($ruta);
+        $user->save();
+
+        $this->reset(['modalFirma', 'user_id_firma']);
+
+        return response()->download($ruta);
+    }
+
+    /* ---------------- QR ---------------- */
+
+    public function generar_qr($userId)
+    {
+        $user = User::find($userId);
+
         if (!$user) {
             $this->dispatch('error', message: 'Usuario no encontrado.');
             return;
         }
 
-        $templatePath = public_path('templates/acta_entregaequipo_nuevo.docx');
-        if (!File::exists($templatePath)) {
-            $this->dispatch('error', message: 'Plantilla no encontrada.');
-            return;
+        require_once app_path('Libraries/barcode.php');
+        $svg = (new \barcode_generator())->render_svg('qr', url("/equipoInfo/{$user->id}"), '');
+        $ruta = "qrcodes/qr_{$user->id}_" . Str::slug($user->name) . '.svg';
+
+        if ($user->qr_codigo && $user->qr_codigo !== $ruta) {
+            Storage::delete($user->qr_codigo);
         }
 
-        $templateProcessor = new TemplateProcessor($templatePath);
-        $templateProcessor->setValue('nombre', $user->name);
-        $templateProcessor->setValue('cedula', $user->cedula ?? 'N/A');
-        $templateProcessor->setValue('fecha', date('d/m/Y'));
-        $templateProcessor->setImageValue('firma', [
-            'path'   => $tempImagePath,
-            'width'  => 200,
-            'height' => 60,
-            'ratio'  => true
-        ]);
-
-        $equipos = $user->equipos->values()->map(fn($equipo, $index) => [
-            'numero'      => $index + 1,
-            'descripcion' => $equipo->nombre ?? 'N/A',
-            'marca'       => $equipo->marca ?? 'N/A',
-            'modelo'      => $equipo->modelo ?? 'N/A',
-            'serie'       => $equipo->serie ?? 'N/A',
-        ])->toArray();
-        if (count($equipos) === 0) {
-            $equipos[] = [
-                'numero'      => 1,
-                'descripcion' => 'N/A',
-                'marca'       => 'N/A',
-                'modelo'      => 'N/A',
-                'serie'       => 'N/A',
-            ];
-        }
-        $templateProcessor->cloneRow('descripcion', count($equipos));
-        foreach ($equipos as $index => $equipo) {
-            $row = $index + 1;
-            $templateProcessor->setValue("\${numero#$row}", $equipo['numero']);
-            $templateProcessor->setValue("\${descripcion#$row}", $equipo['descripcion']);
-            $templateProcessor->setValue("\${marca#$row}", $equipo['marca']);
-            $templateProcessor->setValue("\${modelo#$row}", $equipo['modelo']);
-            $templateProcessor->setValue("\${serie#$row}", $equipo['serie']);
-        }
-
-        // 4. Guardar archivo final
-        $fileName = 'acta_firmada_' . Str::slug($user->name) . '_' . date('Ymd_His') . '.docx';
-        $relativePath = 'actas/entrega_equiposUsuarios/' . $fileName;
-        $saveDir = public_path('actas/entrega_equiposUsuarios');
-
-        if (!File::exists($saveDir)) {
-            File::makeDirectory($saveDir, 0755, true);
-        }
-
-        $savePath = $saveDir . '/' . $fileName;
-        $templateProcessor->saveAs($savePath);
-
-        $user->ruta_firma = $relativePath;
+        Storage::put($ruta, $svg);
+        $user->qr_codigo = $ruta;
+        $user->updated_at = now(); // cambia la versión de la imagen en la vista
         $user->save();
 
-        if (File::exists($tempImagePath)) {
-            File::delete($tempImagePath);
-        }
-
-        $this->modalFirma = false;
-        $this->user_id_firma = null;
-
-        return response()->download($savePath, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ]);
+        $this->dispatch('success', message: 'QR generado correctamente.');
     }
+
+    /* ---------------- Auxiliares ---------------- */
+
+    private function filasEquipos(User $user, int $minimo): array
+    {
+        $filas = $user->equipos->map(fn($e) => [
+            'descripcion' => $e->nombre ?? 'N/A',
+            'marca' => $e->marca ?? 'N/A',
+            'modelo' => $e->modelo ?? 'N/A',
+            'serie' => $e->serie ?? 'N/A',
+        ])->values()->all();
+
+        $vacia = array_fill_keys(['descripcion', 'marca', 'modelo', 'serie'], 'N/A');
+
+        return array_pad($filas, $minimo, $vacia);
+    }
+
+    private function rutaNuevaActa(string $prefijo, User $user): string
+    {
+        File::ensureDirectoryExists(public_path(self::CARPETA_ACTAS));
+
+        return public_path(self::CARPETA_ACTAS . '/' . $prefijo . Str::slug($user->name, '_') . '_' . date('Ymd_His') . '.docx');
+    }
+
+    private function rutaFirma(User $user): ?string
+    {
+        $ruta = $user->ruta_firma ? public_path($user->ruta_firma) : null;
+
+        return $ruta && File::exists($ruta) ? $ruta : null;
+    }
+
+    private function rutaComprobante(User $user): ?string
+    {
+        $ruta = $user->ruta_comprobante ? storage_path('app/public/' . $user->ruta_comprobante) : null;
+
+        return $ruta && File::exists($ruta) ? $ruta : null;
+    }
+
     public function render()
     {
-        $users = User::where('name', 'like', '%' . $this->search . '%')
-            ->with('equipos')
+        $users = User::query()
+            ->select('id', 'name', 'email', 'qr_codigo', 'updated_at')
+            ->where('estado', 1)
+            ->with([
+                'roles',
+                'equipos' => fn($q) => $q->select('equipos.id', 'equipos.nombre', 'equipos.marca', 'equipos.serie'),
+            ])
+            ->when(trim($this->search), function ($query, $texto) {
+                $like = "%{$texto}%";
+                $query->where(fn($q) => $q->where('name', 'like', $like)
+                    ->orWhere('cedula', 'like', $like)
+                    ->orWhereHas('equipos', fn($e) => $e->where(fn($w) => $w
+                        ->where('nombre', 'like', $like)
+                        ->orWhere('serie', 'like', $like))));
+            })
             ->paginate(10);
 
-        return view('livewire.usuarios-equipos', [
-            'users' => $users,
-        ]);
+        return view('livewire.usuarios-equipos', compact('users'));
     }
 }

@@ -2,25 +2,28 @@
 
 namespace App\Livewire;
 
-use Livewire\Component;
+use App\Livewire\Concerns\DashboardWidget;
 use App\Models\TipoEquipo;
+use Livewire\Component;
 
 class GraficosEquipos extends Component
 {
-    public $labels = [];
-    public $values = [];
-
-    public function mount()
-    {
-        // Obtener tipos de equipos con la cantidad de equipos asociados
-        $data = TipoEquipo::withCount('equipos')->get();
-
-        $this->labels = $data->pluck('nombre');
-        $this->values = $data->pluck('equipos_count');
-    }
+    use DashboardWidget;
 
     public function render()
     {
-        return view('livewire.graficos-equipos');
+        $tipos = $this->rememberDashboard('equipos-por-tipo', fn () => TipoEquipo::query()
+            ->select('id', 'nombre')
+            ->orderBy('id')
+            ->withCount('equipos')
+            ->get()
+            ->map(fn ($t) => ['nombre' => $t->nombre, 'total' => (int) $t->equipos_count])
+            ->all()
+        );
+
+        return view('livewire.graficos-equipos', [
+            'labels' => array_column($tipos, 'nombre'),
+            'values' => array_column($tipos, 'total'),
+        ]);
     }
 }

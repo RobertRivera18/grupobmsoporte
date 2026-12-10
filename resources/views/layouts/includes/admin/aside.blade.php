@@ -168,6 +168,13 @@
                             'icon' => 'fas fa-boxes',
                             'can' => ['Gestion de Categorias'],
                         ],
+                           [
+                            'name' => 'Próximos a Matricular',
+                            'url' => route('admin.matriculas'),
+                            'active' => request()->routeIs('admin.matriculas'),
+                            'icon' => 'fas fa-calendar',
+                            'can' => ['Gestion Vehiculos'],
+                        ],
                     ],
                 ],
                 [

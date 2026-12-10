@@ -9,6 +9,8 @@ use App\Http\Middleware\IsAdmin;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
 
+        commands: __DIR__ . '/../routes/console.php',
+
         using: function (\Illuminate\Routing\Router $router) {
 
             $router->middleware('api')

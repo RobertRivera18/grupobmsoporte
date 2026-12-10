@@ -4,10 +4,12 @@ namespace App\Livewire;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\Vehiculo;
+use App\Livewire\Concerns\EditaVehiculo;
 
 class VehiculoIndex extends Component
 {
     use WithPagination;
+    use EditaVehiculo;
 
     public $search = '';
 

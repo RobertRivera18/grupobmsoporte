@@ -2,23 +2,29 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\DashboardWidget;
 use App\Models\Report;
 use Livewire\Component;
 
 class GraficaRecargas extends Component
 {
+    use DashboardWidget;
+
     public function render()
     {
-        // Traer los últimos 6 reportes ordenados por ID ascendente
-        $reportes = Report::select('mes', 'total')
-            ->orderBy('id', 'asc')
+        // Últimos 6 reportes (antes se tomaban los 6 más antiguos), en orden cronológico.
+        $reportes = $this->rememberDashboard('recargas', fn () => Report::query()
+            ->select('id', 'mes', 'total')
+            ->latest('id')
             ->take(6)
-            ->get();
+            ->get()
+            ->reverse()
+            ->values()
+        );
 
-        // Datos para el gráfico
-        $labels = $reportes->pluck('mes');
-        $totales = $reportes->pluck('total');
-
-        return view('livewire.grafica-recargas', compact('labels', 'totales'));
+        return view('livewire.grafica-recargas', [
+            'labels'  => $reportes->pluck('mes')->all(),
+            'totales' => $reportes->pluck('total')->map(fn ($v) => (float) $v)->all(),
+        ]);
     }
 }

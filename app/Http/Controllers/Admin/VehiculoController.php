@@ -25,4 +25,11 @@ class VehiculoController extends Controller
     {
         return view('admin.vehiculos.inspeccionar', compact('vehiculo'));
     }
+
+        public function matriculas()
+    {
+        $vencidos = Vehiculo::matriculaVencida()->get();
+        $proximos = Vehiculo::proximosAMatricular(30)->get();
+        return view('admin.vehiculos.matriculas', compact('vencidos', 'proximos'));
+    }
 }

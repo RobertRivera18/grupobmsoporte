@@ -1,20 +1,20 @@
 <div class="space-y-6">
 
-
     @if (session()->has('message'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between">
+        <div x-data="{ show: true }" x-show="show" x-transition
+             class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between">
             <div class="flex items-center gap-2">
                 <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                 <span>{{ session('message') }}</span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700">&times;</button>
+            <button type="button" x-on:click="show = false" class="text-emerald-500 hover:text-emerald-700">&times;</button>
         </div>
     @endif
 
     {{-- DASHBOARD COMPACTO --}}
     <div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-12 gap-4">
-        
-        {{-- Targetas de Métricas --}}
+
+        {{-- Tarjetas de métricas --}}
         <div class="lg:col-span-7 grid grid-cols-2 gap-4">
             <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
                 <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
@@ -22,7 +22,7 @@
                 </div>
                 <div>
                     <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Productos</p>
-                    <h3 class="text-2xl font-bold text-gray-900 mt-0.5">{{ $totalPrendas }}</h3>
+                    <h3 class="text-2xl font-bold text-gray-900 mt-0.5">{{ number_format($totalPrendas) }}</h3>
                 </div>
             </div>
 
@@ -32,7 +32,7 @@
                 </div>
                 <div>
                     <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Acumulado</p>
-                    <h3 class="text-2xl font-bold text-gray-900 mt-0.5">{{ $totalStock }}</h3>
+                    <h3 class="text-2xl font-bold text-gray-900 mt-0.5">{{ number_format($totalStock) }}</h3>
                 </div>
             </div>
 
@@ -42,7 +42,7 @@
                 </div>
                 <div>
                     <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Nuevo</p>
-                    <h3 class="text-2xl font-bold text-blue-600 mt-0.5">{{ $totalNuevo }}</h3>
+                    <h3 class="text-2xl font-bold text-blue-600 mt-0.5">{{ number_format($totalNuevo) }}</h3>
                 </div>
             </div>
 
@@ -52,41 +52,41 @@
                 </div>
                 <div>
                     <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Usado</p>
-                    <h3 class="text-2xl font-bold text-amber-600 mt-0.5">{{ $totalUsado }}</h3>
+                    <h3 class="text-2xl font-bold text-amber-600 mt-0.5">{{ number_format($totalUsado) }}</h3>
                 </div>
             </div>
         </div>
 
-        {{-- Gráfica Dinámica por Tipo --}}
-        <div class="lg:col-span-5 bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between"
+        {{-- Gráfica dinámica por tipo
+             - wire:ignore: Livewire no vuelve a tocar el DOM del gráfico (evita parpadeos y que se borre el SVG).
+             - Se actualiza con el evento 'indumentaria-chart' que envía render(), con los datos NUEVOS.
+             - El gráfico se guarda en un closure para que Alpine no lo envuelva en un Proxy reactivo. --}}
+        <div wire:ignore
+             class="lg:col-span-5 bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between"
              x-data="{
-                labels: @js($chartTipoLabels),
-                series: @js($chartTipoData),
-                chart: null,
+                getChart: null,
                 init() {
-                    let options = {
-                        chart: { type: 'donut', height: 160 },
-                        series: this.series,
-                        labels: this.labels,
+                    const chart = new ApexCharts(this.$refs.chart, {
+                        chart: { type: 'donut', height: 160, animations: { dynamicAnimation: { speed: 250 } } },
+                        series: @js($chartTipoData),
+                        labels: @js($chartTipoLabels),
                         colors: ['#3b82f6', '#f59e0b', '#10b981', '#6366f1', '#ec4899', '#8b5cf6'],
                         legend: { position: 'right', fontSize: '12px' },
                         dataLabels: { enabled: false },
-                        tooltip: { y: { formatter: (val) => val + ' prendas' } }
-                    };
-                    this.chart = new ApexCharts(this.$refs.chart, options);
-                    this.chart.render();
-
-                    // Escuchar cambios de Livewire para actualizar el gráfico sin parpadear
-                    Livewire.hook('commit', ({ component, respond }) => {
-                        respond(() => {
-                            this.chart.updateOptions({
-                                series: @js($chartTipoData),
-                                labels: @js($chartTipoLabels)
-                            });
-                        });
+                        noData: { text: 'Sin datos' },
+                        tooltip: { y: { formatter: (val) => val.toLocaleString() + ' prendas' } }
                     });
+                    chart.render();
+                    this.getChart = () => chart;
+                },
+                update({ labels, series }) {
+                    this.getChart?.().updateOptions({ labels, series });
+                },
+                destroy() {
+                    this.getChart?.().destroy();
                 }
-             }">
+             }"
+             x-on:indumentaria-chart.window="update($event.detail)">
             <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Distribución por Tipo</h4>
             <div x-ref="chart" class="w-full flex items-center justify-center"></div>
         </div>
@@ -97,13 +97,13 @@
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 space-y-6">
         <div class="p-6 pb-0 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-                
-                {{-- Buscador Principal --}}
+
+                {{-- Buscador principal --}}
                 <div class="md:col-span-6 relative">
-                    <input wire:model.live.debounce.300ms="search" type="text"
+                    <input wire:model.live.debounce.400ms="search" type="search"
                         class="w-full pl-11 pr-4 py-2.5 text-sm bg-gray-50/50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-gray-400"
-                        placeholder="Buscar por nombre o tipo...">
-                    <svg class="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        placeholder="Buscar por nombre o tipo..." autocomplete="off">
+                    <svg class="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
@@ -120,8 +120,8 @@
                 <div class="md:col-span-3">
                     <select wire:model.live="selectedUbicacion" class="w-full py-2.5 px-3 text-sm bg-gray-50/50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
                         <option value="">Todas las Bodegas</option>
-                        @foreach($ubicaciones as $ub)
-                            <option value="{{ $ub->id }}">{{ $ub->nombre }}</option>
+                        @foreach($ubicaciones as $ubId => $ubNombre)
+                            <option value="{{ $ubId }}">{{ $ubNombre }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -143,15 +143,16 @@
                         @endforeach
                     </select>
 
-                    @if($search || $selectedTipo || $selectedColor || $selectedTalla || $selectedUbicacion)
-                        <button wire:click="clearFilters" class="text-xs text-rose-600 hover:text-rose-700 font-medium px-2 py-1 flex items-center gap-1 transition">
+                    @if($hayFiltros)
+                        <button type="button" wire:click="clearFilters" class="text-xs text-rose-600 hover:text-rose-700 font-medium px-2 py-1 flex items-center gap-1 transition">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                             Limpiar Filtros
                         </button>
                     @endif
                 </div>
 
-                <div wire:loading class="text-xs text-blue-600 font-medium flex items-center gap-2">
+                {{-- wire:loading.flex: con wire:loading a secas Livewire pone display:inline-block y se pierde el flex --}}
+                <div wire:loading.flex class="text-xs text-blue-600 font-medium items-center gap-2">
                     <svg class="animate-spin h-3.5 w-3.5 text-blue-600" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
@@ -175,14 +176,15 @@
                     </tr>
                 </thead>
 
-                <tbody class="divide-y divide-gray-100">
+                <tbody class="divide-y divide-gray-100 transition-opacity" wire:loading.class="opacity-50">
                     @forelse ($indumentarias as $indumentaria)
-                        <tr class="hover:bg-gray-50/60 transition-colors">
+                        <tr wire:key="indumentaria-{{ $indumentaria->id }}" class="hover:bg-gray-50/60 transition-colors">
                             <td class="px-6 py-4">
                                 <div class="flex items-center gap-3.5">
                                     @if ($indumentaria->image)
                                         <img src="{{ asset('storage/' . $indumentaria->image) }}"
                                              alt="{{ $indumentaria->nombre }}"
+                                             width="48" height="48" loading="lazy" decoding="async"
                                              class="w-12 h-12 object-cover rounded-xl border border-gray-100 shadow-sm">
                                     @else
                                         <div class="w-12 h-12 flex items-center justify-center bg-gray-100 rounded-xl text-gray-400">
@@ -226,14 +228,14 @@
                                 <div class="space-y-1.5 max-w-[200px]">
                                     @foreach ($indumentaria->inventarios as $inv)
                                         <div class="flex items-center justify-between text-xs bg-blue-50/50 px-2 py-1 rounded border border-blue-100/50">
-                                            <span class="text-blue-900 truncate">🆕 {{ $inv->ubicacion->nombre }}</span>
+                                            <span class="text-blue-900 truncate">🆕 {{ $inv->ubicacion?->nombre ?? '—' }}</span>
                                             <span class="font-bold text-blue-700 ml-2">{{ $inv->stock }}</span>
                                         </div>
                                     @endforeach
 
                                     @foreach ($indumentaria->inventariosUsados as $inv)
                                         <div class="flex items-center justify-between text-xs bg-amber-50/50 px-2 py-1 rounded border border-amber-100/50">
-                                            <span class="text-amber-900 truncate">♻️ {{ $inv->ubicacion->nombre }}</span>
+                                            <span class="text-amber-900 truncate">♻️ {{ $inv->ubicacion?->nombre ?? '—' }}</span>
                                             <span class="font-bold text-amber-700 ml-2">{{ $inv->stock }}</span>
                                         </div>
                                     @endforeach
@@ -252,9 +254,12 @@
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                                     </a>
 
-                                    <button wire:click="destroy({{ $indumentaria->id }})"
+                                    <button type="button"
+                                            wire:click="destroy({{ $indumentaria->id }})"
                                             wire:confirm="¿Seguro que deseas eliminar esta indumentaria?"
-                                            class="p-2 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                            wire:loading.attr="disabled"
+                                            wire:target="destroy({{ $indumentaria->id }})"
+                                            class="p-2 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition disabled:opacity-40"
                                             title="Eliminar indumentaria">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                     </button>

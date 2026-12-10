@@ -2,31 +2,36 @@
 
 namespace App\Livewire;
 
-use App\Models\Ticket;
+use App\Livewire\Concerns\DashboardWidget;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class TicketsUsers extends Component
 {
-    public $chartData = [];
+    use DashboardWidget;
 
-    public function mount()
+    protected function placeholderHeight(): int
     {
-        $user = Auth::user();
-
-        $abiertos = $user->tickets()->where('tick_estado', 1)->count();
-        $cerrados = $user->tickets()->where('tick_estado', 2)->count();
-
-        $this->chartData = [
-            'labels' => ['Abiertos', 'Cerrados'],
-            'data' => [$abiertos, $cerrados],
-        ];
+        return 480;
     }
-
-   
 
     public function render()
     {
-        return view('livewire.tickets-users');
+        // Una sola consulta agrupada por estado (1 = abierto, 2 = cerrado). Sin caché: es por usuario y barata.
+        $porEstado = Auth::user()
+            ->tickets()
+            ->selectRaw('tick_estado, COUNT(*) as total')
+            ->whereIn('tick_estado', [1, 2])
+            ->groupBy('tick_estado')
+            ->pluck('total', 'tick_estado');
+
+        $abiertos = (int) ($porEstado[1] ?? 0);
+        $cerrados = (int) ($porEstado[2] ?? 0);
+
+        return view('livewire.tickets-users', [
+            'abiertos' => $abiertos,
+            'cerrados' => $cerrados,
+            'total'    => $abiertos + $cerrados,
+        ]);
     }
 }

@@ -2,44 +2,54 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\DashboardWidget;
 use App\Models\TipoEquipo;
 use Livewire\Component;
 
 class GraficaEquiposDisponibles extends Component
 {
+    use DashboardWidget;
 
-    public $labels = [];
-    public $asignados = [];
-    public $libres = [];
-
-    public function mount()
+    protected function placeholderHeight(): int
     {
-        $tipos = TipoEquipo::with('equipos')->get();
-
-        foreach ($tipos as $tipo) {
-            $this->labels[] = $tipo->nombre;
-
-            // 🔹 Equipos asignados: tienen usuario o cuadrilla
-            $asignados = $tipo->equipos()
-                ->where(function ($query) {
-                    $query->whereHas('users')       // relación many-to-many con usuarios
-                          ->orWhereHas('cuadrilla'); // relación many-to-many con cuadrillas
-                })
-                ->count();
-
-            // 🔹 Equipos libres: sin usuario ni cuadrilla
-            $libres = $tipo->equipos()
-                ->whereDoesntHave('users')
-                ->whereDoesntHave('cuadrilla')
-                ->count();
-
-            $this->asignados[] = $asignados;
-            $this->libres[] = $libres;
-        }
+        return 560;
     }
 
     public function render()
     {
-        return view('livewire.grafica-equipos-disponibles');
+        // Una sola consulta con dos subconteos. Antes: se cargaban TODOS los equipos
+        // en memoria (with('equipos') sin usar) y se lanzaban 2 COUNT por cada tipo.
+        $tipos = $this->rememberDashboard('equipos-asignados-libres', fn () => TipoEquipo::query()
+            ->select('id', 'nombre')
+            ->orderBy('id')
+            ->withCount([
+                // Asignados: tienen usuario o cuadrilla
+                'equipos as asignados_count' => fn ($q) => $q->where(fn ($q) => $q
+                    ->whereHas('users')
+                    ->orWhereHas('cuadrilla')),
+                // Libres: sin usuario ni cuadrilla
+                'equipos as libres_count' => fn ($q) => $q
+                    ->whereDoesntHave('users')
+                    ->whereDoesntHave('cuadrilla'),
+            ])
+            ->get()
+            ->map(fn ($t) => [
+                'nombre'    => $t->nombre,
+                'asignados' => (int) $t->asignados_count,
+                'libres'    => (int) $t->libres_count,
+            ])
+            ->all()
+        );
+
+        $asignados = array_column($tipos, 'asignados');
+        $libres = array_column($tipos, 'libres');
+
+        return view('livewire.grafica-equipos-disponibles', [
+            'labels'         => array_column($tipos, 'nombre'),
+            'asignados'      => $asignados,
+            'libres'         => $libres,
+            'totalAsignados' => array_sum($asignados),
+            'totalLibres'    => array_sum($libres),
+        ]);
     }
 }

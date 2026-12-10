@@ -221,6 +221,9 @@ Route::resource('/vehiculos', VehiculoController::class)
 Route::resource('mantenimientos', MantenimientosVehiculosController::class)
     ->names('admin.mantenimientos');
 
+    Route::get('matriculas', [VehiculoController::class, 'matriculas'])
+    ->name('admin.matriculas')
+    ->middleware(['can:Gestion Vehiculos']);
 
 
 Route::post('revisiones/{vehiculoinspeccion}/export-word', [RevisionesVehiculares::class, 'exportWord'])

@@ -1,42 +1,49 @@
+@php
+    $authUser = Auth::user();
+    $roleLabel = $authUser?->getRoleNames()?->first() ?? 'Usuario';
+    $isAdminUser = $authUser?->hasRole('Admin') ?? false;
+@endphp
+
 <x-admin-layout :breadcrumbs="[['name' => 'Dashboard', 'url' => route('admin.dashboard')]]" title="Dashboard Directivo">
 
-    {{-- HEADER WIDGETS (Información de usuario + Branding) --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        
-        {{-- Tarjeta de Perfil de Usuario (Ocupa 2 columnas en pantallas grandes) --}}
-        <div class="lg:col-span-2 bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row items-center sm:items-start gap-4">
-            <div class="relative">
-                <img class="w-16 h-16 rounded-2xl object-cover ring-4 ring-indigo-500/10 dark:ring-indigo-500/20 shadow-sm" 
-                     src="{{ Auth::user()->profile_photo_url }}"
-                     alt="{{ Auth::user()->name }}">
-                <span class="absolute bottom-0 right-0 w-4 h-4 bg-emerald-500 border-2 border-white dark:border-gray-800 rounded-full" title="Conectado"></span>
+
+        <div class="lg:col-span-2 bg-white border border-gray-200/80 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row items-center sm:items-start gap-4">
+            <div class="relative shrink-0">
+                <img class="w-16 h-16 rounded-2xl object-cover ring-4 ring-indigo-500/10 shadow-sm"
+                     src="{{ $authUser?->profile_photo_url }}"
+                     alt="{{ $authUser?->name ?? 'Usuario' }}">
+                <span class="absolute bottom-0 right-0 w-4 h-4 bg-emerald-500 border-2 border-white rounded-full"
+                      title="Conectado"></span>
             </div>
 
             <div class="flex-1 text-center sm:text-left w-full">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <div>
-                        <h2 class="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
-                            ¡Bienvenido de nuevo, {{ Auth::user()->name }}!
+                        <h2 class="text-lg font-bold text-gray-900 tracking-tight">
+                            ¡Bienvenido de nuevo, {{ $authUser?->name ?? 'Usuario' }}!
                         </h2>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                        <p class="text-xs text-gray-500 mt-0.5">
                             Panel general de operaciones e indicadores del sistema.
                         </p>
                     </div>
 
-                    <span class="inline-flex items-center justify-center px-3 py-1 text-xs font-semibold rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/50 self-center sm:self-start">
+                    <span class="inline-flex items-center justify-center px-3 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/70 self-center sm:self-start">
                         <i class="fas fa-shield-halved text-[10px] me-1.5"></i>
-                        {{ Auth::user()->getRoleNames()->first() ?? 'Usuario' }}
+                        {{ $roleLabel }}
                     </span>
                 </div>
 
-                <div class="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700/50 flex items-center justify-between">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">
+                <div class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
+                    <span class="inline-flex items-center gap-1.5 text-xs text-gray-500">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                         Sesión activa
                     </span>
 
                     <form action="{{ route('logout') }}" method="POST">
                         @csrf
-                        <button type="submit" class="inline-flex items-center text-xs font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 transition-colors gap-1.5">
+                        <button type="submit"
+                                class="inline-flex items-center text-xs font-medium text-rose-600 hover:text-rose-700 transition-colors gap-1.5 cursor-pointer">
                             <i class="fas fa-right-from-bracket text-[11px]"></i>
                             Cerrar sesión
                         </button>
@@ -45,54 +52,83 @@
             </div>
         </div>
 
-        {{-- Tarjeta de Identidad Corporativa --}}
-        <div class="bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-5 shadow-sm flex items-center justify-center text-center relative overflow-hidden group">
-            <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-indigo-500/5 rounded-full blur-xl group-hover:bg-indigo-500/10 transition-all"></div>
-            
-            <div class="flex flex-col items-center">
-                <img src="{{ asset('img/grupobm.png') }}" class="h-14 w-auto object-contain mb-2 drop-shadow-sm" alt="GrupoBM Logo" />
-                <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200 tracking-wider uppercase">GrupoBM</h3>
-                <span class="text-[11px] text-gray-400 dark:text-gray-500">Gestión Integral Soporte TI </span>
+        <div class="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-center text-center relative overflow-hidden">
+            <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-indigo-500/5 rounded-full blur-xl"></div>
+
+            <div class="flex flex-col items-center relative z-10">
+                <img src="{{ asset('img/grupobm.png') }}"
+                     class="h-14 w-auto object-contain mb-2 drop-shadow-sm"
+                     alt="GrupoBM Logo" />
+                <h3 class="text-sm font-bold text-gray-800 tracking-wider uppercase">GrupoBM</h3>
+                <span class="text-[11px] text-gray-500">Gestión Integral Soporte TI</span>
             </div>
         </div>
-
     </div>
 
-    {{-- SECCIÓN DE MÉTRICAS Y GRÁFICOS --}}
-    @if (Auth::user()->hasRole('Admin'))
-        
-        {{-- Tarjetas Resumen de Recursos --}}
-        <div class="mb-8">
-            @livewire('total-resource')
-        </div>
+    @if ($isAdminUser)
+        <div class="space-y-8">
+            <livewire:total-resource lazy />
 
-        {{-- Gráficos Principales --}}
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-            <div class="bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-4 shadow-sm">
-                @livewire('admin-tickets-chart')
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <livewire:admin-tickets-chart lazy />
+                <livewire:graficos-equipos lazy />
             </div>
 
-            <div class="bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-4 shadow-sm">
-                @livewire('graficos-equipos')
-            </div>
+            <livewire:grafica-equipos-disponibles lazy />
         </div>
-
-        {{-- Disponibilidad de Equipos --}}
-        <div class="bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-4 shadow-sm">
-            @livewire('grafica-equipos-disponibles')
-        </div>
-
     @else
-
-        {{-- Módulo para Usuarios Estándar --}}
-        <div class="bg-white dark:bg-gray-800/80 border border-gray-200/80 dark:border-gray-700/60 rounded-2xl p-4 shadow-sm">
-            @livewire('tickets-users')
-        </div>
-
+        <livewire:tickets-users lazy />
     @endif
 
     @push('js')
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+        <script>
+            (() => {
+                if (typeof Chart !== 'undefined') {
+                    // Estilo compartido por todos los gráficos del dashboard
+                    Chart.defaults.maintainAspectRatio = false;
+                    Chart.defaults.font.size = 11;
+                    Chart.defaults.color = '#6B7280';
+                    Object.assign(Chart.defaults.plugins.tooltip, {
+                        backgroundColor: '#111827',
+                        titleColor: '#F9FAFB',
+                        bodyColor: '#E5E7EB',
+                        padding: 10,
+                        cornerRadius: 8,
+                        displayColors: false,
+                    });
+                }
+
+                window.DashboardCharts = window.DashboardCharts || {
+                    toNumberArray(arr) {
+                        if (!Array.isArray(arr)) return [];
+                        return arr.map((item) => {
+                            const n = Number(item);
+                            return Number.isFinite(n) ? n : 0;
+                        });
+                    },
+                    sum(arr) {
+                        return arr.reduce((a, b) => a + b, 0);
+                    },
+                    pct(value, total) {
+                        return total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+                    },
+                    mount(canvas, configBuilder) {
+                        const el = typeof canvas === 'string' ? document.getElementById(canvas) : canvas;
+                        if (!el || typeof Chart === 'undefined') return null;
+
+                        Chart.getChart(el)?.destroy();
+
+                        const ctx = el.getContext('2d');
+                        return new Chart(ctx, configBuilder(ctx, el));
+                    },
+                    
+                    mountIn($wire, configBuilder) {
+                        setTimeout(() => this.mount($wire.$el?.querySelector('canvas'), configBuilder), 0);
+                    },
+                };
+            })();
+        </script>
     @endpush
 
 </x-admin-layout>

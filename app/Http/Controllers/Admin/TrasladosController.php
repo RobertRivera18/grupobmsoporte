@@ -61,7 +61,7 @@ class TrasladosController extends Controller
             foreach ($request->items as $item) {
 
                 $cantidad = (int) $item['cantidad'];
-                $tipo     = $item['tipo']; // nuevo | usado
+                $tipo     = $item['tipo']; 
 
                 /* ===== DEFINIR INVENTARIO SEGÚN TIPO ===== */
 

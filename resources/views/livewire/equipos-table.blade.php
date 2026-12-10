@@ -1,334 +1,323 @@
-<div>
-    {{-- ===================== BARRA DE ACCIONES ===================== --}}
-    <div class="flex flex-wrap items-center justify-between gap-3 px-6 pt-4">
-        <span wire:click='generarExcelEquipos()' wire:loading.attr="disabled" wire:target="generarExcelEquipos"
-            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-green-100 text-green-800 hover:bg-green-200 transition-colors cursor-pointer text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">
-            <span wire:loading.remove wire:target="generarExcelEquipos" class="inline-flex items-center gap-2">
-                <i class="fas fa-file-excel text-green-600"></i>
-                <p>Generar Excel</p>
-            </span>
-            <span wire:loading wire:target="generarExcelEquipos" class="inline-flex items-center gap-2">
-                <svg class="animate-spin h-4 w-4 text-green-700" xmlns="http://www.w3.org/2000/svg" fill="none"
-                    viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                </svg>
-                Generando...
-            </span>
-        </span>
+@php
+    $hayFiltros = $search !== '' || $filtroCiudad !== '' || $filtroEstado !== '' || $filtroMarca !== '';
+    $total = $this->metricas['total'];
 
-        @if ($search || $filtroCiudad !== '' || $filtroEstado !== '' || $filtroMarca !== '')
-            <button wire:click="limpiarFiltros"
-                class="text-xs font-medium text-gray-500 hover:text-red-600 inline-flex items-center gap-1">
-                <i class="fas fa-times"></i> Limpiar filtros
+    $tarjetas = [
+        '' => ['Total equipos', $total, 'fa-boxes', 'text-gray-700 bg-gray-100', 'bg-gray-500', 'ring-gray-400'],
+        'libre' => ['Libres', $this->metricas['libre'], 'fa-check-circle', 'text-green-700 bg-green-100', 'bg-green-500', 'ring-green-500'],
+        'asignado' => ['Asignados', $this->metricas['asignado'], 'fa-user-check', 'text-blue-700 bg-blue-100', 'bg-blue-500', 'ring-blue-500'],
+        'defecto' => ['Con defecto', $this->metricas['defecto'], 'fa-tools', 'text-red-700 bg-red-100', 'bg-red-500', 'ring-red-500'],
+    ];
+
+    $totalCiudades = array_sum(array_column($this->porCiudad, 'total'));
+
+    $chips = array_filter([
+        'search' => $search !== '' ? 'Búsqueda: "' . $search . '"' : null,
+        'filtroCiudad' => $filtroCiudad !== '' ? 'Ciudad: ' . ($ciudades[$filtroCiudad] ?? '-') : null,
+        'filtroEstado' => $filtroEstado !== '' ? 'Estado: ' . ($estados[$filtroEstado] ?? '-') : null,
+        'filtroMarca' => $filtroMarca !== '' ? 'Marca: ' . $filtroMarca : null,
+    ]);
+
+    $columnas = ['nombre' => 'Equipo', 'marca' => 'Marca', 'modelo' => 'Modelo', 'serie' => 'Serie'];
+@endphp
+
+<div class="px-4 sm:px-6 py-4 space-y-4">
+    {{-- ===================== ENCABEZADO ===================== --}}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Stock de equipos</h2>
+            <p class="text-sm text-gray-500">Haz clic en una tarjeta o ciudad para filtrar.</p>
+        </div>
+
+        <button type="button" wire:click="generarExcelEquipos" wire:loading.attr="disabled"
+            wire:target="generarExcelEquipos"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium shadow-sm hover:bg-green-700 disabled:opacity-60 disabled:cursor-wait">
+            <i class="fas fa-file-excel" wire:loading.remove wire:target="generarExcelEquipos"></i>
+            <i class="fas fa-spinner fa-spin" wire:loading wire:target="generarExcelEquipos"></i>
+            <span wire:loading.remove wire:target="generarExcelEquipos">Exportar Excel</span>
+            <span wire:loading wire:target="generarExcelEquipos">Generando...</span>
+        </button>
+    </div>
+
+    {{-- ===================== MÉTRICAS ===================== --}}
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        @foreach ($tarjetas as $clave => [$titulo, $valor, $icono, $colorIcono, $colorBarra, $anillo])
+            @php
+                $porcentaje = $total > 0 ? round(($valor / $total) * 100) : 0;
+                $activa = $clave !== '' && $filtroEstado === $clave;
+            @endphp
+            <button type="button" wire:key="metrica-{{ $clave ?: 'total' }}"
+                wire:click="filtrarEstado('{{ $clave }}')" aria-pressed="{{ $activa ? 'true' : 'false' }}"
+                class="text-left rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm hover:shadow-md transition {{ $activa ? 'ring-2 ' . $anillo : '' }}">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ $titulo }}</p>
+                        <p class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{{ number_format($valor) }}</p>
+                    </div>
+                    <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg {{ $colorIcono }}">
+                        <i class="fas {{ $icono }}"></i>
+                    </span>
+                </div>
+                @if ($clave !== '')
+                    <div class="mt-3 h-1.5 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+                        <div class="h-full {{ $colorBarra }}" style="width: {{ $porcentaje }}%"></div>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500">{{ $porcentaje }}% del total</p>
+                @else
+                    <p class="mt-3 text-xs text-gray-500">Ver todos los estados</p>
+                @endif
             </button>
-        @endif
+        @endforeach
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        @foreach ($this->porCiudad as $id => $ciudad)
+            @php $pct = $totalCiudades > 0 ? round(($ciudad['total'] / $totalCiudades) * 100) : 0; @endphp
+            <button type="button" wire:key="ciudad-{{ $id }}" wire:click="filtrarCiudad('{{ $id }}')"
+                aria-pressed="{{ $filtroCiudad === (string) $id ? 'true' : 'false' }}"
+                class="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-3 text-left shadow-sm hover:shadow-md {{ $filtroCiudad === (string) $id ? 'ring-2 ring-indigo-500' : '' }}">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="font-medium text-gray-700 dark:text-gray-200">
+                        <i class="fas fa-map-marker-alt text-indigo-500 mr-1"></i> {{ $ciudad['nombre'] }}
+                    </span>
+                    <span class="text-gray-500">{{ number_format($ciudad['total']) }} · {{ $pct }}%</span>
+                </div>
+                <div class="mt-2 h-1.5 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+                    <div class="h-full bg-indigo-500" style="width: {{ $pct }}%"></div>
+                </div>
+            </button>
+        @endforeach
     </div>
 
     {{-- ===================== FILTROS ===================== --}}
-    <div class="px-6 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <input wire:model.live.debounce.500ms="search"
-            class="text-sm form-input rounded-full shadow-sm lg:col-span-2"
-            placeholder="Buscar por usuario, equipo, marca, modelo o serie">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="relative sm:col-span-2">
+            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+            <input type="search" wire:model.live.debounce.400ms="search" aria-label="Buscar equipos"
+                class="w-full pl-9 text-sm form-input rounded-lg border-gray-300 shadow-sm"
+                placeholder="Buscar por usuario, cuadrilla, equipo, marca, modelo o serie">
+        </div>
 
-        <select wire:model.live="filtroCiudad" class="text-sm form-select rounded-full shadow-sm">
+        <select wire:model.live="filtroCiudad" aria-label="Ciudad" class="text-sm form-select rounded-lg border-gray-300 shadow-sm">
             <option value="">Todas las ciudades</option>
-            <option value="1">Guayaquil</option>
-            <option value="2">Quito</option>
+            @foreach ($ciudades as $id => $nombre)
+                <option value="{{ $id }}">{{ $nombre }}</option>
+            @endforeach
         </select>
 
-        <select wire:model.live="filtroEstado" class="text-sm form-select rounded-full shadow-sm">
+        <select wire:model.live="filtroEstado" aria-label="Estado" class="text-sm form-select rounded-lg border-gray-300 shadow-sm">
             <option value="">Todos los estados</option>
-            <option value="libre">Equipo Libre</option>
-            <option value="asignado">Asignado</option>
-            <option value="defecto">Con defecto</option>
+            @foreach ($estados as $valor => $nombre)
+                <option value="{{ $valor }}">{{ $nombre }}</option>
+            @endforeach
         </select>
 
-        <select wire:model.live="filtroMarca" class="text-sm form-select rounded-full shadow-sm">
+        <select wire:model.live="filtroMarca" aria-label="Marca" class="text-sm form-select rounded-lg border-gray-300 shadow-sm">
             <option value="">Todas las marcas</option>
-            @foreach ($marcas as $marca)
+            @foreach ($this->marcas as $marca)
                 <option value="{{ $marca }}">{{ $marca }}</option>
             @endforeach
         </select>
     </div>
 
-    {{-- ===================== CHIPS DE FILTROS ACTIVOS ===================== --}}
-    @if ($search || $filtroCiudad !== '' || $filtroEstado !== '' || $filtroMarca !== '')
-        <div class="px-6 pb-2 flex flex-wrap gap-2">
-            @if ($search)
-                <span class="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full">
-                    Búsqueda: "{{ $search }}"
-                </span>
-            @endif
-            @if ($filtroCiudad !== '')
-                <span class="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full">
-                    Ciudad: {{ $filtroCiudad == 1 ? 'Guayaquil' : 'Quito' }}
-                </span>
-            @endif
-            @if ($filtroEstado !== '')
-                <span class="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full">
-                    Estado: {{ ucfirst($filtroEstado) }}
-                </span>
-            @endif
-            @if ($filtroMarca !== '')
-                <span class="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full">
-                    Marca: {{ $filtroMarca }}
-                </span>
-            @endif
+    @if ($hayFiltros)
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach ($chips as $filtro => $texto)
+                <button type="button" wire:key="chip-{{ $filtro }}" wire:click="quitarFiltro('{{ $filtro }}')"
+                    class="inline-flex items-center gap-2 text-xs bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full hover:bg-indigo-100">
+                    {{ $texto }} <i class="fas fa-times"></i>
+                </button>
+            @endforeach
+            <button type="button" wire:click="limpiarFiltros" class="text-xs font-medium text-gray-500 hover:text-red-600">
+                Limpiar todo
+            </button>
         </div>
     @endif
 
-    {{-- ===================== INDICADOR DE CARGA ===================== --}}
-    <div wire:loading.flex wire:target="search,filtroCiudad,filtroEstado,filtroMarca,sortBy,perPage"
-        class="px-6 py-2 text-sm text-blue-600 items-center gap-2 hidden">
-        <svg class="animate-spin h-4 w-4 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none"
-            viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-        </svg>
-        Actualizando resultados...
-    </div>
-
     {{-- ===================== TABLA ===================== --}}
-    <div class="relative overflow-x-auto">
-        <table id="search-table" class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-            <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
-                <tr>
-                    @php
-                        $columnas = [
-                            'nombre' => 'Nombre',
-                            'marca' => 'Marca',
-                            'modelo' => 'Modelo',
-                            'serie' => 'Serie',
-                        ];
-                    @endphp
+    <div class="relative rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+        <div wire:loading.delay
+            wire:target="search,filtroCiudad,filtroEstado,filtroMarca,sortBy,perPage,filtrarEstado,filtrarCiudad,quitarFiltro,limpiarFiltros,gotoPage,nextPage,previousPage"
+            class="absolute inset-x-0 top-0 z-10 h-1 bg-indigo-500 animate-pulse"></div>
 
-                    @foreach ($columnas as $campo => $etiqueta)
-                        <th scope="col" class="px-6 py-3 cursor-pointer select-none hover:text-gray-900"
-                            wire:click="sortBy('{{ $campo }}')">
-                            <span class="inline-flex items-center gap-1">
-                                {{ $etiqueta }}
-                                @if ($sortField === $campo)
-                                    <i
-                                        class="fas fa-sort-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-blue-500"></i>
-                                @else
-                                    <i class="fas fa-sort text-gray-300"></i>
-                                @endif
-                            </span>
-                        </th>
-                    @endforeach
-
-                    <th scope="col" class="px-6 py-3">Asignado</th>
-                    <th scope="col" class="px-6 py-3">Ciudad</th>
-                    <th scope="col" class="px-6 py-3">Observaciones</th>
-                    <th scope="col" class="px-6 py-3">
-                        <span class="sr-only">Acciones</span>
-                    </th>
-                    <th scope="col" class="px-6 py-3">
-                        <span class="sr-only">Historial</span>
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($equipos as $equipo)
-                    <tr wire:key="equipo-{{ $equipo->id }}"
-                        class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 border-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                        <td class="px-6 py-4 font-medium text-gray-900 dark:text-white">
-                            {{ $equipo->nombre }}
-                        </td>
-                        <td class="px-6 py-4">
-                            {{ $equipo->marca }}
-                        </td>
-                        <td class="px-6 py-4">
-                            {{ $equipo->modelo }}
-                        </td>
-                        <td class="px-6 py-4">
-                            {{ $equipo->serie }}
-                        </td>
-                        <td class="px-6 py-4">
-                            @if ($equipo->users->isNotEmpty())
-                                <span
-                                    class="bg-blue-100 text-blue-800 text-xs font-medium me-2 px-2.5 py-0.5 rounded-sm dark:bg-blue-900 dark:text-blue-300">
-                                    {{ $equipo->users->first()->name }}
-                                </span>
-                            @elseif ($equipo->cuadrilla->isNotEmpty())
-                                <span
-                                    class="bg-purple-100 text-purple-800 text-xs font-medium me-2 px-2.5 py-0.5 rounded-sm dark:bg-purple-900 dark:text-purple-300">
-                                    {{ $equipo->cuadrilla->first()->cua_nombre }}
-                                </span>
-                            @else
-                                @if ($equipo->estado === 1)
-                                    <span
-                                        class="bg-green-100 text-green-800 text-xs font-medium me-2 px-2.5 py-0.5 rounded-sm dark:bg-green-900 dark:text-green-300">
-                                        Equipo Libre
-                                    </span>
-                                @elseif ($equipo->estado === 0)
-                                    <span
-                                        class="bg-red-100 text-red-800 text-xs font-medium me-2 px-2.5 py-0.5 rounded-sm dark:bg-red-900 dark:text-red-300">
-                                        Equipo con defecto
-                                    </span>
-                                @else
-                                    <span
-                                        class="bg-yellow-100 text-yellow-800 text-xs font-medium me-2 px-2.5 py-0.5 rounded-sm dark:bg-yellow-900 dark:text-yellow-300">
-                                        Estado desconocido
-                                    </span>
-                                @endif
-                            @endif
-                        </td>
-                        <td class="px-6 py-4">
-                            @if ($equipo->ciudad == 1)
-                                <span
-                                    class="bg-yellow-100 text-yellow-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-yellow-900 dark:text-yellow-300">
-                                    Guayaquil
-                                </span>
-                            @elseif ($equipo->ciudad == 2)
-                                <span
-                                    class="bg-purple-100 text-purple-800 text-xs font-medium px-2.5 py-0.5 rounded-sm dark:bg-purple-900 dark:text-purple-300">
-                                    Quito
-                                </span>
-                            @else
-                                <span>-</span>
-                            @endif
-                        </td>
-                        <td class="px-6 py-4 text-center max-w-[200px] truncate" title="{{ $equipo->observacion }}">
-                            {{ $equipo->observacion ?: '-' }}
-                        </td>
-                        <td class="px-6 py-4">
-                            <div class="flex items-center gap-4">
-                                <a class="text-red-500 font-semibold hover:underline"
-                                    href="{{ route('admin.equipos.edit', $equipo) }}">Editar</a>
-
-                                <button type="button" wire:click="$dispatch('openModal', { id: {{ $equipo->id }} })"
-                                    aria-label="Eliminar equipo {{ $equipo->nombre }}">
-                                    <i class="fas fa-trash text-lg text-red-500"></i>
-                                </button>
-
-                                <label class="inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" class="sr-only peer"
-                                        wire:change="actualizarEstado({{ $equipo->id }}, $event.target.checked)"
-                                        @checked($equipo->estado == 1) @disabled($equipo->users->isNotEmpty() || $equipo->cuadrilla->isNotEmpty())
-                                        aria-label="Activar o desactivar equipo {{ $equipo->nombre }}">
-
-                                    <div
-                                        class="relative w-11 h-6 sm:w-10 sm:h-5 md:w-11 md:h-6 bg-gray-200 rounded-full peer peer-checked:bg-blue-600 dark:bg-gray-700 dark:peer-checked:bg-blue-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 sm:after:h-4 sm:after:w-4 md:after:h-5 md:after:w-5 after:transition-all peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white dark:border-gray-600
-                                        {{ $equipo->users->isNotEmpty() || $equipo->cuadrilla->isNotEmpty() ? 'opacity-50 cursor-not-allowed' : '' }}">
-                                    </div>
-
-                                    <span class="ms-3 text-xs sm:text-sm md:text-base font-medium text-gray-900 dark:text-gray-300">
-                                        Activo
-                                    </span>
-                                </label>
-                            </div>
-                        </td>
-                        <td class="px-6 py-4">
-                            <a href="{{ route('admin.historial', $equipo) }}" aria-label="Ver historial de {{ $equipo->nombre }}">
-                                <i class="fas fa-history"></i>
-                            </a>
-                        </td>
-                    </tr>
-                @empty
+        <div class="overflow-x-auto max-h-[70vh]"
+            wire:loading.class="opacity-60"
+            wire:target="search,filtroCiudad,filtroEstado,filtroMarca,sortBy,perPage,filtrarEstado,filtrarCiudad,quitarFiltro,limpiarFiltros,gotoPage,nextPage,previousPage">
+            <table class="w-full text-sm text-left text-gray-600 dark:text-gray-400">
+                <thead class="sticky top-0 text-xs uppercase text-gray-700 bg-gray-50 dark:bg-gray-700 dark:text-gray-300">
                     <tr>
-                        <td colspan="9" class="px-6 py-10 text-center text-gray-500">
-                            <i class="fas fa-box-open text-2xl mb-2 block"></i>
-                            No se encontraron equipos con los filtros aplicados.
-                        </td>
+                        @foreach ($columnas as $campo => $etiqueta)
+                            <th scope="col" class="px-4 py-3"
+                                aria-sort="{{ $sortField === $campo ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                                <button type="button" wire:click="sortBy('{{ $campo }}')"
+                                    class="inline-flex items-center gap-1 uppercase font-semibold hover:text-indigo-600">
+                                    {{ $etiqueta }}
+                                    <i class="fas {{ $sortField === $campo ? ($sortDirection === 'asc' ? 'fa-sort-up text-indigo-500' : 'fa-sort-down text-indigo-500') : 'fa-sort text-gray-300' }}"></i>
+                                </button>
+                            </th>
+                        @endforeach
+                        <th scope="col" class="px-4 py-3">Asignación</th>
+                        <th scope="col" class="px-4 py-3">Ciudad</th>
+                        <th scope="col" class="px-4 py-3">Observaciones</th>
+                        <th scope="col" class="px-4 py-3">Activo</th>
+                        <th scope="col" class="px-4 py-3 text-right">Acciones</th>
                     </tr>
-                @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody class="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
+                    @forelse ($equipos as $equipo)
+                        @php
+                            $usuario = $equipo->users->first();
+                            $cuadrilla = $equipo->cuadrillaActiva->first();
+                            $asignado = $usuario || $cuadrilla;
+                            $activo = (int) $equipo->estado === 1;
+                        @endphp
+                        <tr wire:key="equipo-{{ $equipo->id }}" class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                            <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">{{ $equipo->nombre }}</td>
+                            <td class="px-4 py-3">{{ $equipo->marca ?: '-' }}</td>
+                            <td class="px-4 py-3">{{ $equipo->modelo ?: '-' }}</td>
+                            <td class="px-4 py-3 font-mono text-xs">{{ $equipo->serie ?: '-' }}</td>
+                            <td class="px-4 py-3">
+                                @if ((int) $equipo->estado === 0)
+                                    <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-100 text-red-800">Con defecto</span>
+                                @endif
+                                @if ($usuario)
+                                    <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                                        <i class="fas fa-user mr-1"></i>{{ $usuario->name }}
+                                    </span>
+                                @elseif ($cuadrilla)
+                                    <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                                        <i class="fas fa-users mr-1"></i>{{ $cuadrilla->cua_nombre }}
+                                    </span>
+                                @elseif ($activo)
+                                    <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-green-100 text-green-800">Libre</span>
+                                @elseif ((int) $equipo->estado !== 0)
+                                    <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-yellow-100 text-yellow-800">Desconocido</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3">{{ $ciudades[(int) $equipo->ciudad] ?? '-' }}</td>
+                            <td class="px-4 py-3 max-w-[220px] truncate" title="{{ $equipo->observacion }}">
+                                {{ $equipo->observacion ?: '-' }}
+                            </td>
+                            <td class="px-4 py-3">
+                                <button type="button" role="switch" aria-checked="{{ $activo ? 'true' : 'false' }}"
+                                    aria-label="Activar o desactivar {{ $equipo->nombre }}"
+                                    wire:click="cambiarEstado({{ $equipo->id }})" wire:loading.attr="disabled"
+                                    wire:target="cambiarEstado({{ $equipo->id }})" @disabled($asignado)
+                                    title="{{ $asignado ? 'Libera la asignación para cambiar el estado' : ($activo ? 'Desactivar' : 'Activar') }}"
+                                    class="relative inline-flex h-6 w-11 items-center rounded-full transition disabled:opacity-40 disabled:cursor-not-allowed {{ $activo ? 'bg-blue-600' : 'bg-gray-300' }}">
+                                    <span class="inline-block h-5 w-5 rounded-full bg-white shadow transition {{ $activo ? 'translate-x-5' : 'translate-x-0.5' }}"></span>
+                                </button>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="flex items-center justify-end gap-1">
+                                    <a href="{{ route('admin.equipos.edit', $equipo) }}" title="Editar"
+                                        aria-label="Editar {{ $equipo->nombre }}"
+                                        class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50">
+                                        <i class="fas fa-pen"></i>
+                                    </a>
+                                    <a href="{{ route('admin.historial', $equipo) }}" title="Historial"
+                                        aria-label="Historial de {{ $equipo->nombre }}"
+                                        class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100">
+                                        <i class="fas fa-history"></i>
+                                    </a>
+                                    <button type="button" @disabled($asignado)
+                                        x-on:click="$dispatch('confirmar-eliminar', { id: {{ $equipo->id }}, nombre: @js($equipo->nombre) })"
+                                        title="{{ $asignado ? 'No se puede eliminar un equipo asignado' : 'Eliminar' }}"
+                                        aria-label="Eliminar {{ $equipo->nombre }}"
+                                        class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-6 py-12 text-center text-gray-500">
+                                <i class="fas fa-box-open text-3xl mb-2 block"></i>
+                                No se encontraron equipos.
+                                @if ($hayFiltros)
+                                    <button type="button" wire:click="limpiarFiltros" class="block mx-auto mt-2 text-indigo-600 hover:underline">
+                                        Limpiar filtros
+                                    </button>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 
-    {{-- ===================== PAGINACIÓN + PER PAGE ===================== --}}
-    <div class="mt-4 px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-2 text-sm text-gray-600">
-            <span>Mostrar</span>
-            <select wire:model.live="perPage" class="text-sm form-select rounded-md">
-                <option value="20">20</option>
-                <option value="40">40</option>
-                <option value="80">80</option>
-                <option value="150">150</option>
+    {{-- ===================== PAGINACIÓN ===================== --}}
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <label class="flex items-center gap-2 text-sm text-gray-600">
+            Mostrar
+            <select wire:model.live.number="perPage" class="text-sm form-select rounded-md border-gray-300">
+                @foreach ($opcionesPorPagina as $opcion)
+                    <option value="{{ $opcion }}">{{ $opcion }}</option>
+                @endforeach
             </select>
-            <span>registros</span>
-        </div>
-
-        <div>
-            {{ $equipos->links() }}
-        </div>
+            registros
+        </label>
+        <div class="w-full sm:w-auto">{{ $equipos->links() }}</div>
     </div>
 
+    {{-- ===================== MODAL ===================== --}}
     <x-dialog-modal wire:model="openModal">
-        <x-slot name="title">
-            Motivo de Desactivación
-        </x-slot>
+        <x-slot name="title">Motivo de desactivación</x-slot>
 
         <x-slot name="content">
-            <textarea wire:model.defer="observacion" rows="4"
-                class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring focus:border-blue-300"
-                placeholder="Describe el motivo por el cual estás desactivando este equipo..."></textarea>
-
+            <div x-data>
+                <textarea wire:model="observacion" rows="4" maxlength="255"
+                    class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring focus:border-blue-300"
+                    placeholder="Describe por qué desactivas este equipo (mínimo 5 caracteres)"></textarea>
+                <p class="text-xs text-gray-400 text-right" x-text="($wire.observacion || '').length + ' / 255'"></p>
+            </div>
             @error('observacion')
                 <span class="text-red-500 text-sm">{{ $message }}</span>
             @enderror
         </x-slot>
 
         <x-slot name="footer">
-            <x-secondary-button wire:click="$set('openModal', false)" class="mr-2">
-                Cancelar
-            </x-secondary-button>
-
-            <x-danger-button wire:click="confirmarDesactivacion">
-                Guardar Motivo
+            <x-secondary-button wire:click="cerrarModal" class="mr-2">Cancelar</x-secondary-button>
+            <x-danger-button wire:click="confirmarDesactivacion" wire:loading.attr="disabled"
+                wire:target="confirmarDesactivacion">
+                Guardar motivo
             </x-danger-button>
         </x-slot>
     </x-dialog-modal>
 </div>
 
-@push('js')
+@assets
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+@endassets
+
+@script
     <script>
-        document.addEventListener('livewire:init', () => {
-            Livewire.on('openModal', ({ id }) => {
-                Swal.fire({
-                    title: "¿Estás seguro?",
-                    text: "¡No podrás revertir esto!",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonColor: "#3085d6",
-                    cancelButtonColor: "#d33",
-                    confirmButtonText: "Sí, eliminar"
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        Livewire.dispatch('delete', { equipoId: id });
-                    }
-                });
+        $wire.on('swal', ({ icon, title, text }) => {
+            const toast = icon === 'success';
+            Swal.fire({
+                icon, title, text,
+                toast,
+                position: toast ? 'top-end' : 'center',
+                timer: toast ? 3000 : undefined,
+                showConfirmButton: !toast,
             });
+        });
 
-            Livewire.on('swal:success', (data) => {
-                const payload = Array.isArray(data) ? data[0] : data;
-                Swal.fire({
-                    icon: payload?.icon || 'success',
-                    title: payload?.title || '¡Bien hecho!',
-                    text: payload?.text || 'Operación realizada con éxito',
-                    position: 'top-end',
-                    toast: true,
-                    timer: 3000,
-                    showConfirmButton: false
-                });
-            });
-
-            Livewire.on('swal', (data) => {
-                const payload = Array.isArray(data) ? data[0] : data;
-                Swal.fire({
-                    icon: payload?.icon || 'info',
-                    title: payload?.title || '',
-                    text: payload?.text || ''
-                });
+        $wire.$el.addEventListener('confirmar-eliminar', ({ detail }) => {
+            Swal.fire({
+                title: '¿Eliminar equipo?',
+                text: `Se eliminará "${detail.nombre}". No podrás revertirlo.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+            }).then(({ isConfirmed }) => {
+                if (isConfirmed) $wire.delete(detail.id);
             });
         });
     </script>
-    <script>
-        Livewire.on('descargarArchivo', ({ url }) => {
-            window.open(url, '_blank');
-        });
-    </script>
-@endpush
+@endscript

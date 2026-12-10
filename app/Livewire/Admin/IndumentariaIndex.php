@@ -4,141 +4,213 @@ namespace App\Livewire\Admin;
 
 use App\Models\Indumentaria;
 use App\Models\Ubicacion;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Facades\Auth;
 
 class IndumentariaIndex extends Component
 {
     use WithPagination;
 
-    // Filtros
-    public $search = '';
-    public $selectedTipo = '';
-    public $selectedColor = '';
-    public $selectedTalla = '';
-    public $selectedUbicacion = '';
+    public const CACHE_FILTROS     = 'indumentarias.opciones_filtro';
+    public const CACHE_UBICACIONES = 'ubicaciones.opciones';
+    public const CACHE_QUITO_ID    = 'ubicaciones.quito_id';
 
-    protected $queryString = [
-        'search' => ['except' => ''],
-        'selectedTipo' => ['except' => ''],
-        'selectedColor' => ['except' => ''],
-        'selectedTalla' => ['except' => ''],
-        'selectedUbicacion' => ['except' => ''],
-    ];
+    private const FILTROS = ['search', 'selectedTipo', 'selectedColor', 'selectedTalla', 'selectedUbicacion'];
+    private const POR_PAGINA = 10;
 
-    public function updated($propertyName)
+    // Filtros (sincronizados con la URL, sintaxis Livewire 3)
+    #[Url(except: '')] public string $search = '';
+    #[Url(except: '')] public string $selectedTipo = '';
+    #[Url(except: '')] public string $selectedColor = '';
+    #[Url(except: '')] public string $selectedTalla = '';
+    #[Url(except: '')] public string $selectedUbicacion = '';
+
+    public function updated(string $property): void
     {
-        if (in_array($propertyName, ['search', 'selectedTipo', 'selectedColor', 'selectedTalla', 'selectedUbicacion'])) {
+        if (in_array($property, self::FILTROS, true)) {
             $this->resetPage();
         }
     }
 
-    public function clearFilters()
+    public function clearFilters(): void
     {
-        $this->reset(['search', 'selectedTipo', 'selectedColor', 'selectedTalla', 'selectedUbicacion']);
+        $this->reset(self::FILTROS);
         $this->resetPage();
     }
 
-    public function destroy($id)
+    public function destroy(int $id): void
     {
-        Indumentaria::findOrFail($id)->delete();
+        $indumentaria = Indumentaria::findOrFail($id);
+
+        $this->authorize('delete', $indumentaria);
+
+        $indumentaria->delete();
+        Cache::forget(self::CACHE_FILTROS);
+
         session()->flash('message', 'Indumentaria eliminada correctamente.');
-        $this->resetPage();
+        // Ya no se manda a la página 1: render() corrige la página si quedó vacía.
     }
 
-    // Método privado que aplica TODOS tus filtros exactamente igual que antes
-    protected function applyFilters($isOperador2)
+    /* ------------------------------------------------------------------
+     |  Valores memorizados (se calculan una sola vez por request)
+     * ------------------------------------------------------------------ */
+
+    #[Computed]
+    public function isOperador2(): bool
     {
+        return Auth::user()->hasRole('operador2');
+    }
+
+    #[Computed]
+    public function quitoId(): ?int
+    {
+        
+        return Cache::remember(self::CACHE_QUITO_ID, now()->addDay(),
+            fn () => Ubicacion::where('nombre', 'Quito')->value('id'));
+    }
+
+    #[Computed]
+    public function opcionesFiltro(): array
+    {        return Cache::remember(self::CACHE_FILTROS, now()->addMinutes(10), fn () => [
+            'tipos'   => Indumentaria::whereNotNull('tipo')->where('tipo', '!=', '')->distinct()->orderBy('tipo')->pluck('tipo')->all(),
+            'colores' => Indumentaria::whereNotNull('color')->where('color', '!=', '')->distinct()->orderBy('color')->pluck('color')->all(),
+            'tallas'  => Indumentaria::whereNotNull('talla')->where('talla', '!=', '')->distinct()->orderBy('talla')->pluck('talla')->all(),
+        ]);
+    }
+
+    #[Computed]
+    public function ubicaciones(): array
+    {
+        $todas = Cache::remember(self::CACHE_UBICACIONES, now()->addHour(),
+            fn () => Ubicacion::orderBy('nombre')->pluck('nombre', 'id')->all());
+
+        if ($this->isOperador2) {
+            return array_intersect_key($todas, [$this->quitoId => true]);
+        }
+
+        return $todas;
+    }
+
+    /* ------------------------------------------------------------------
+     |  Consulta base con todos los filtros
+     * ------------------------------------------------------------------ */
+
+    protected function ubicacionFiltro(): ?int
+    {
+        if ($this->isOperador2) {
+            return $this->quitoId ?? 0;
+        }
+
+        return $this->selectedUbicacion !== '' ? (int) $this->selectedUbicacion : null;
+    }
+
+    protected function baseQuery(): Builder
+    {
+        $ubicacionId = $this->ubicacionFiltro();
+
+        $terms = array_slice(preg_split('/\s+/', trim($this->search), -1, PREG_SPLIT_NO_EMPTY), 0, 5);
+
         return Indumentaria::query()
-            ->when($this->search, function ($q) {
-                $terms = explode(' ', $this->search);
+            ->when($terms, function (Builder $q) use ($terms) {
                 foreach ($terms as $term) {
-                    if (trim($term) !== '') {
-                        $q->where(function ($sub) use ($term) {
-                            $sub->where('nombre', 'like', "%{$term}%")
-                                ->orWhere('tipo', 'like', "%{$term}%");
-                        });
-                    }
+                    $like = '%' . addcslashes($term, '%_\\') . '%';
+                    $q->where(fn (Builder $sub) => $sub
+                        ->where('nombre', 'like', $like)
+                        ->orWhere('tipo', 'like', $like));
                 }
             })
-            ->when($this->selectedTipo, fn($q) => $q->where('tipo', $this->selectedTipo))
-            ->when($this->selectedColor, fn($q) => $q->where('color', $this->selectedColor))
-            ->when($this->selectedTalla, fn($q) => $q->where('talla', $this->selectedTalla))
-            ->when($isOperador2, function ($q) {
-                $q->where(function ($qq) {
-                    $qq->whereHas('inventarios.ubicacion', fn($u) => $u->where('nombre', 'Quito'))
-                        ->orWhereHas('inventariosUsados.ubicacion', fn($u) => $u->where('nombre', 'Quito'));
-                });
-            })
-            ->when($this->selectedUbicacion, function ($q) {
-                $q->where(function ($qq) {
-                    $qq->whereHas('inventarios', fn($u) => $u->where('ubicacion_id', $this->selectedUbicacion))
-                        ->orWhereHas('inventariosUsados', fn($u) => $u->where('ubicacion_id', $this->selectedUbicacion));
-                });
-            });
+            ->when($this->selectedTipo !== '', fn (Builder $q) => $q->where('tipo', $this->selectedTipo))
+            ->when($this->selectedColor !== '', fn (Builder $q) => $q->where('color', $this->selectedColor))
+            ->when($this->selectedTalla !== '', fn (Builder $q) => $q->where('talla', $this->selectedTalla))
+            ->when($ubicacionId !== null, fn (Builder $q) => $q->where(fn (Builder $qq) => $qq
+                ->whereHas('inventarios', fn ($i) => $i->where('ubicacion_id', $ubicacionId))
+                ->orWhereHas('inventariosUsados', fn ($i) => $i->where('ubicacion_id', $ubicacionId))));
+    }
+
+   
+    protected function stockPorTipo(Builder $query, string $relacion, ?int $ubicacionId): Collection
+    {
+        $modelo  = new Indumentaria;
+        $rel     = $modelo->{$relacion}();       
+        $related = $rel->getRelated();
+        $tabla   = $related->getTable();
+        $fk      = $rel->getQualifiedForeignKeyName(); 
+        $tablaIndu = $modelo->getTable();
+
+        $ids = (clone $query)->toBase()->select($modelo->getQualifiedKeyName());
+
+        return $related->newQuery()->toBase()  
+            ->join($tablaIndu, $modelo->getQualifiedKeyName(), '=', $fk)
+            ->whereIn($fk, $ids)
+            ->when($ubicacionId !== null, fn ($q) => $q->where("{$tabla}.ubicacion_id", $ubicacionId))
+            ->groupBy("{$tablaIndu}.tipo")
+            ->selectRaw("{$tablaIndu}.tipo AS tipo, COALESCE(SUM({$tabla}.stock), 0) AS total")
+            ->pluck('total', 'tipo');
     }
 
     public function render()
     {
-        $user = Auth::user();
-        $isOperador2 = $user->hasRole('operador2');
+        $query = $this->baseQuery();
 
-        // Optimización de selects: Evitamos plucks duplicados innecesarios usando distinct()
-        $tipos = Indumentaria::whereNotNull('tipo')->distinct()->pluck('tipo');
-        $colores = Indumentaria::whereNotNull('color')->distinct()->pluck('color');
-        $tallas = Indumentaria::whereNotNull('talla')->distinct()->pluck('talla');
 
-        $ubicaciones = Ubicacion::when($isOperador2, function ($q) {
-            $q->where('nombre', 'Quito');
-        })->get();
+        $nuevoPorTipo = $this->stockPorTipo($query, 'inventarios', null);
+        $usadoPorTipo = $this->stockPorTipo($query, 'inventariosUsados', null);
 
-        // Creamos la consulta con los filtros aplicados
-        $query = $this->applyFilters($isOperador2);
+        $totalPrendas = (clone $query)->count();
+        $totalNuevo   = (int) $nuevoPorTipo->sum();
+        $totalUsado   = (int) $usadoPorTipo->sum();
 
-        // Mantenemos tu lógica exacta: clonamos una sola vez para obtener todos los resultados filtrados en memoria
-        $allResults = (clone $query)->get();
+        $porTipo = $nuevoPorTipo->keys()->merge($usadoPorTipo->keys())->unique()
+            ->mapWithKeys(fn ($tipo) => [
+                $tipo => (int) ($nuevoPorTipo[$tipo] ?? 0) + (int) ($usadoPorTipo[$tipo] ?? 0),
+            ])
+            ->filter()         
+            ->sortDesc();
 
-        $totalPrendas = $allResults->count();
-        $totalNuevo = $allResults->sum('stock_nuevo');
-        $totalUsado = $allResults->sum('stock_usado');
-        $totalStock = $totalNuevo + $totalUsado;
+        $chartTipoLabels = $porTipo->keys()->map(fn ($t) => $t !== '' ? $t : 'Sin tipo')->values()->all();
+        $chartTipoData   = $porTipo->values()->all();
+        $restringirAQuito = $this->isOperador2;
+        $quitoId = $this->quitoId ?? 0;
 
-        $chartTipoLabels = [];
-        $chartTipoData = [];
-        $tiposGrouped = $allResults->groupBy('tipo');
+        $relacionStock = function ($q) use ($restringirAQuito, $quitoId) {
+            $q->with('ubicacion:id,nombre');
+            if ($restringirAQuito) {
+                $q->where('ubicacion_id', $quitoId);
+            }
+        };
 
-        foreach ($tiposGrouped as $tipoNombre => $items) {
-            $chartTipoLabels[] = $tipoNombre ?: 'Sin tipo';
-            $chartTipoData[] = $items->sum('stock_total');
+        $paginar = fn () => (clone $query)
+            ->with(['inventarios' => $relacionStock, 'inventariosUsados' => $relacionStock])
+            ->orderByDesc('id')
+            ->paginate(self::POR_PAGINA, ['*'], 'page', null, $totalPrendas);
+
+        $indumentarias = $paginar();
+        if ($indumentarias->isEmpty() && $indumentarias->currentPage() > 1) {
+            $this->setPage($indumentarias->lastPage());
+            $indumentarias = $paginar();
         }
 
-        // Paginación final manteniendo tus relaciones originales
-        $paginatedIndumentarias = $query->with([
-            'inventarios' => function ($q) use ($isOperador2) {
-                if ($isOperador2) {
-                    $q->whereHas('ubicacion', fn($u) => $u->where('nombre', 'Quito'));
-                }
-            },
-            'inventariosUsados' => function ($q) use ($isOperador2) {
-                if ($isOperador2) {
-                    $q->whereHas('ubicacion', fn($u) => $u->where('nombre', 'Quito'));
-                }
-            },
-        ])->orderByDesc('id')->paginate(10);
+        $this->dispatch('indumentaria-chart', labels: $chartTipoLabels, series: $chartTipoData);
 
         return view('livewire.admin.indumentaria-index', [
-            'indumentarias' => $paginatedIndumentarias,
-            'tipos' => $tipos,
-            'colores' => $colores,
-            'tallas' => $tallas,
-            'ubicaciones' => $ubicaciones,
-            'totalPrendas' => $totalPrendas,
-            'totalNuevo' => $totalNuevo,
-            'totalUsado' => $totalUsado,
-            'totalStock' => $totalStock,
+            'indumentarias'   => $indumentarias,
+            'tipos'           => $this->opcionesFiltro['tipos'],
+            'colores'         => $this->opcionesFiltro['colores'],
+            'tallas'          => $this->opcionesFiltro['tallas'],
+            'ubicaciones'     => $this->ubicaciones,
+            'totalPrendas'    => $totalPrendas,
+            'totalNuevo'      => $totalNuevo,
+            'totalUsado'      => $totalUsado,
+            'totalStock'      => $totalNuevo + $totalUsado,
             'chartTipoLabels' => $chartTipoLabels,
-            'chartTipoData' => $chartTipoData,
+            'chartTipoData'   => $chartTipoData,
+            'hayFiltros'      => collect(self::FILTROS)->contains(fn ($f) => $this->{$f} !== ''),
         ]);
     }
 }
