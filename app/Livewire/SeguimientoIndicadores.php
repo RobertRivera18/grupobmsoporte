@@ -4,119 +4,208 @@ namespace App\Livewire;
 
 use App\Models\Indicador;
 use App\Models\IndicadorAnio;
+use App\Services\IndicadoresDashboardService as Tablero;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\Attributes\On; // Importante para Livewire 3
 
+/**
+ * Historial anual de un indicador: pestañas por año, alta/edición de metas y,
+ * solo para el año abierto, el componente de captura (SeguimientoPorAnio).
+ */
 class SeguimientoIndicadores extends Component
 {
-    public $indicador;
+    #[Locked]
+    public Indicador $indicador;
 
-    public $nuevoAnioVisible = false;
+    #[Url(as: 'anio')]
+    public $anioAbierto = null;
+
+    // Modal de año (alta / edición)
+    public bool $mostrarModal = false;
+    #[Locked]
+    public ?int $editandoAnioId = null;
     public $anio;
     public $meta;
-    public $resultado_obtenido;
-    public $ultima_revision;
     public $observacion_anio;
 
-    public $valores = [];
-    public $observacion;
-
-    public function mount(Indicador $indicador)
+    public function mount(Indicador $indicador): void
     {
         $this->indicador = $indicador;
-        $this->observacion = $indicador->observacion;
+        $this->normalizarAnioAbierto();
     }
 
-    /**
-     * Se ejecuta automáticamente cuando el hijo dispara 'resultadoActualizado'
-     */
+    /** El hijo avisa cuando cambia un valor o el resultado consolidado. */
     #[On('resultadoActualizado')]
-    public function refrescarIndicador()
+    public function refrescarIndicador(): void
     {
-        $this->indicador->refresh();
+        unset($this->anios);
     }
 
-    public function mostrarFormularioNuevoAnio()
+    #[Computed]
+    public function anios()
     {
-        $this->resetFormularioAnio();
-        $this->nuevoAnioVisible = true;
+        return $this->indicador->anios()
+            ->withCount(['seguimientos' => fn ($q) => $q->whereNotNull('valor')->where('valor', '!=', '')])
+            ->orderByDesc('anio')
+            ->get();
     }
 
-    private function resetFormularioAnio()
+    #[Computed]
+    public function anioSeleccionado(): ?IndicadorAnio
     {
-        $this->anio = date('Y');
-        $this->meta = null;
-        $this->resultado_obtenido = null;
-        $this->ultima_revision = null;
+        return $this->anios->firstWhere('anio', (int) $this->anioAbierto);
+    }
+
+    public function abrirAnio(int $anio): void
+    {
+        $this->anioAbierto = $anio;
+        $this->normalizarAnioAbierto();
+    }
+
+    /* ----------------------------- Modal ----------------------------- */
+
+    public function nuevoAnio(): void
+    {
+        Gate::authorize('crearIndicador', $this->indicador->area);
+
+        $existentes = $this->anios->pluck('anio')->all();
+        $sugerido = (int) now()->year;
+        while (in_array($sugerido, $existentes, true)) {
+            $sugerido++;
+        }
+
+        $this->resetValidation();
+        $this->editandoAnioId = null;
+        $this->anio = $sugerido;
+        // Por defecto se propone la meta del año más reciente.
+        $this->meta = $this->anios->first()?->meta;
         $this->observacion_anio = null;
+        $this->mostrarModal = true;
     }
 
-    public function crearAnio()
+    public function editarAnio(int $id): void
     {
-        $this->validate([
-            'anio' => 'required|integer',
-            'meta' => 'nullable|numeric',
-            'resultado_obtenido' => 'nullable|numeric',
-            'ultima_revision' => 'nullable|date',
-            'observacion_anio' => 'nullable|string',
-        ]);
+        Gate::authorize('crearIndicador', $this->indicador->area);
 
-        IndicadorAnio::create([
-            'indicador_id' => $this->indicador->id,
-            'anio' => $this->anio,
-            'meta' => $this->meta,
-            'resultado_obtenido' => $this->resultado_obtenido,
-            'ultima_revision' => $this->ultima_revision,
-            'observacion' => $this->observacion_anio,
-        ]);
+        $registro = $this->indicador->anios()->find($id);
+        if (!$registro) {
+            return;
+        }
 
-        $this->indicador->refresh();
-        $this->nuevoAnioVisible = false;
-        session()->flash('message', 'Año registrado correctamente.');
+        $this->resetValidation();
+        $this->editandoAnioId = $registro->id;
+        $this->anio = $registro->anio;
+        $this->meta = $registro->meta;
+        $this->observacion_anio = $registro->observacion;
+        $this->mostrarModal = true;
     }
 
-    public function evaluarCumplimiento(IndicadorAnio $anioItem): ?array
+    public function guardarAnio(): void
     {
-        if (is_null($anioItem->meta) || is_null($anioItem->resultado_obtenido)) {
-            return null;
-        }
+        Gate::authorize('crearIndicador', $this->indicador->area);
 
-        $sentido = $this->indicador->sentido ?? 'ascendente';
-        $meta = (float) $anioItem->meta;
-        $resultado = (float) $anioItem->resultado_obtenido;
-        $diferencia = $resultado - $meta;
+        $datos = $this->validate([
+            'anio' => [
+                'required', 'integer', 'between:2000,2100',
+                Rule::unique('indicadores_anio', 'anio')
+                    ->where('indicador_id', $this->indicador->id)
+                    ->ignore($this->editandoAnioId),
+            ],
+            'meta' => ['required', 'numeric', 'between:-99999999,99999999'],
+            'observacion_anio' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'anio.unique' => 'Este indicador ya tiene registrado el año :input.',
+        ], [
+            'anio' => 'año',
+            'observacion_anio' => 'observación',
+        ]);
 
-        if ($sentido === 'descendente') {
-            $cumplido = $resultado <= $meta;
-            return [
-                'cumplido' => $cumplido,
-                'mensaje' => $cumplido ? 'Meta cumplida' : 'Exceso sobre meta',
-                'subtexto' => ($diferencia <= 0 ? '' : '+') . number_format($diferencia, 2) . ' respecto a meta',
-                'icono' => $cumplido ? 'fas fa-arrow-down' : 'fas fa-arrow-up',
-            ];
-        }
-
-        if ($sentido === 'mantenimiento') {
-            $cumplido = abs($diferencia) < 0.001;
-            return [
-                'cumplido' => $cumplido,
-                'mensaje' => $cumplido ? 'En rango / Manteniéndose' : 'Desviado de la meta',
-                'subtexto' => ($diferencia > 0 ? '+' : '') . number_format($diferencia, 2) . ' de variación',
-                'icono' => $cumplido ? 'fas fa-check-circle' : 'fas fa-exclamation-circle',
-            ];
-        }
-
-        $cumplido = $resultado >= $meta;
-        return [
-            'cumplido' => $cumplido,
-            'mensaje' => $cumplido ? 'Meta superada' : 'Por debajo de meta',
-            'subtexto' => ($diferencia >= 0 ? '+' : '') . number_format($diferencia, 2) . ' de diferencia',
-            'icono' => $cumplido ? 'fas fa-arrow-up' : 'fas fa-arrow-down',
+        $valores = [
+            'anio' => (int) $datos['anio'],
+            'meta' => $datos['meta'],
+            'observacion' => $datos['observacion_anio'],
         ];
+
+        if ($this->editandoAnioId) {
+            $this->indicador->anios()->whereKey($this->editandoAnioId)->firstOrFail()->update($valores);
+            $mensaje = "Año {$valores['anio']} actualizado.";
+        } else {
+            $this->indicador->anios()->create($valores);
+            $mensaje = "Año {$valores['anio']} registrado.";
+        }
+
+        $this->mostrarModal = false;
+        $this->anioAbierto = $valores['anio'];
+        unset($this->anios, $this->anioSeleccionado);
+        $this->toast('success', $mensaje);
+    }
+
+    public function eliminarAnio(int $id): void
+    {
+        Gate::authorize('gestionarIndicadores', $this->indicador->area);
+
+        $registro = $this->indicador->anios()->find($id);
+        if (!$registro) {
+            return;
+        }
+
+        $registro->delete();
+        unset($this->anios, $this->anioSeleccionado);
+        $this->anioAbierto = null;
+        $this->normalizarAnioAbierto();
+        $this->toast('success', "Año {$registro->anio} eliminado con su seguimiento.");
+    }
+
+    public function cerrarModal(): void
+    {
+        $this->mostrarModal = false;
+        $this->resetValidation();
+    }
+
+    /* ----------------------------- Helpers ----------------------------- */
+
+    /** Año en curso si existe; si no, el más reciente. */
+    private function normalizarAnioAbierto(): void
+    {
+        $anios = $this->anios->pluck('anio')->map(fn ($a) => (int) $a);
+
+        if (!$anios->contains((int) $this->anioAbierto)) {
+            $actual = (int) now()->year;
+            $this->anioAbierto = $anios->contains($actual) ? $actual : $anios->first();
+        } else {
+            $this->anioAbierto = (int) $this->anioAbierto;
+        }
+    }
+
+    private function toast(string $icon, string $title): void
+    {
+        $this->dispatch('toast', icon: $icon, title: $title);
     }
 
     public function render()
     {
-        return view('livewire.seguimiento-indicadores');
+        $this->indicador->loadMissing('frecuencia:id,nombre', 'area');
+
+        $resumen = $this->anios->mapWithKeys(function (IndicadorAnio $a) {
+            $ratio = Tablero::ratioPorSentido(
+                Tablero::numero($a->meta),
+                Tablero::numero($a->resultado_obtenido),
+                $this->indicador->sentido,
+            );
+
+            return [$a->id => ['ratio' => $ratio, 'estado' => Tablero::estado($ratio)]];
+        });
+
+        return view('livewire.seguimiento-indicadores', [
+            'resumen' => $resumen,
+            'totalPeriodos' => count(Tablero::periodos($this->indicador->frecuencia?->nombre)),
+            'puedeEditar' => auth()->user()->can('crearIndicador', $this->indicador->area),
+            'puedeEliminar' => auth()->user()->can('gestionarIndicadores', $this->indicador->area),
+        ]);
     }
 }

@@ -18,11 +18,12 @@
                         
                         @if($indicador->sentido)
                             @php
-                                $esAscendente = Str::contains(strtolower($indicador->sentido), ['asc', 'mayor', 'incremento']);
+                                [$sentidoTxt, $sentidoIcono, $sentidoClase] = \App\Livewire\IndicadoresIndex::SENTIDOS[$indicador->sentido]
+                                    ?? \App\Livewire\IndicadoresIndex::SENTIDOS['ascendente'];
                             @endphp
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold {{ $esAscendente ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' : 'bg-amber-50 text-amber-700 border border-amber-200/60' }}">
-                                <i class="fas {{ $esAscendente ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down' }}"></i>
-                                {{ $indicador->sentido }}
+                            <span title="{{ $sentidoTxt }}" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ring-1 ring-inset {{ $sentidoClase }}">
+                                <i class="fas {{ $sentidoIcono }}"></i>
+                                {{ ucfirst($indicador->sentido) }}
                             </span>
                         @endif
                     </div>
@@ -115,18 +116,16 @@
         </div>
 
       
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
-            <div class="mb-6 pb-4 border-b border-slate-100">
+        <section class="space-y-4">
+            <div>
                 <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-                    <i class="fas fa-history text-slate-400"></i> Seguimiento de Registros
+                    <i class="fas fa-history text-slate-400"></i> Seguimiento por año
                 </h2>
-                <p class="text-sm text-slate-500">Historial y evolución periódica de los valores cargados para este indicador.</p>
+                <p class="text-sm text-slate-500">Metas anuales, valores por periodo y evolución del indicador.</p>
             </div>
 
-            <div>
-                @livewire('seguimiento-indicadores', ['indicador' => $indicador])
-            </div>
-        </div>
+            @livewire('seguimiento-indicadores', ['indicador' => $indicador])
+        </section>
 
     </div>
 

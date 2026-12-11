@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InvalidaTableroIndicadores;
 use Illuminate\Database\Eloquent\Model;
 
 class Seguimiento extends Model
 {
+    use InvalidaTableroIndicadores;
+
     protected $fillable = [
         'indicador_anio_id',
         'mes',

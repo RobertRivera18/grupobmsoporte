@@ -2,396 +2,203 @@
 
 namespace App\Livewire;
 
+use App\Services\IndicadoresDashboardService as Tablero;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Cache;
 
+#[Title('Resumen Ejecutivo de Indicadores')]
 class ExecutiveDashboard extends Component
 {
-    public $selectedAnio = 2026;
+    private const FILTROS = ['selectedAnio', 'selectedArea', 'selectedFrecuencia'];
+
+    #[Url(as: 'anio')]
+    public $selectedAnio = null;
+
+    #[Url(as: 'area', except: 'todas')]
     public $selectedArea = 'todas';
+
+    #[Url(as: 'frecuencia', except: 'todas')]
     public $selectedFrecuencia = 'todas';
+
+    #[Url(as: 'indicador')]
     public $selectedIndicadorId = null;
 
-    private const MESES_POR_FRECUENCIA = [
-        'mensual'    => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        'trimestral' => [3, 6, 9, 12],
-        'semestral'  => [6, 12],
-        'anual'      => [12],
-    ];
+    public const SENTIDOS_DESCENDENTES = Tablero::SENTIDOS_DESCENDENTES;
 
-    private const PANEL_CACHE_SEGUNDOS = 30;
-    public const SENTIDOS_DESCENDENTES = ['descendente', 'inverso'];
-    private const RATIO_MAX_DESCENDENTE = 2;
-
-    public function mount()
+    public function mount(): void
     {
-        $this->selectedIndicadorId = DB::table('indicadores')
-            ->orderBy('id')
-            ->value('id');
+        $this->normalizarFiltros();
+        $this->reconciliarIndicador();
     }
 
-    public function updatedSelectedArea()
+    public function updated(string $propiedad): void
     {
-        $this->reconciliarIndicadorSeleccionado();
+        if (in_array($propiedad, self::FILTROS, true)) {
+            $this->normalizarFiltros();
+            unset($this->panel);
+            $this->reconciliarIndicador();
+        }
     }
 
-    public function updatedSelectedAnio()
+    public function selectIndicador($id): void
     {
-        $this->reconciliarIndicadorSeleccionado();
+        if (isset($this->panel['indicadores'][(int) $id])) {
+            $this->selectedIndicadorId = (int) $id;
+        }
     }
 
-    public function updatedSelectedFrecuencia()
+    public function resetFiltros(): void
     {
-        $this->reconciliarIndicadorSeleccionado();
+        $this->selectedArea = 'todas';
+        $this->selectedFrecuencia = 'todas';
+        $this->selectedAnio = $this->anioPorDefecto();
+        unset($this->panel);
+        $this->reconciliarIndicador();
     }
 
-    public function selectIndicador($id)
+    public function refrescar(): void
     {
-        $this->selectedIndicadorId = $id;
+        Tablero::flush();
+        unset($this->panel);
+        $this->reconciliarIndicador();
     }
 
     public static function esDescendente(?string $sentido): bool
     {
-        return in_array(strtolower(trim($sentido ?? '')), self::SENTIDOS_DESCENDENTES, true);
+        return Tablero::esDescendente($sentido);
     }
-
-
-    private function ratioSql(string $i = 'i', string $ia = 'ia'): string
-    {
-        $res = "CAST({$ia}.resultado_obtenido AS DECIMAL(10,2))";
-        $max = self::RATIO_MAX_DESCENDENTE;
-        $lista = "'" . implode("','", self::SENTIDOS_DESCENDENTES) . "'";
-
-        return "
-            CASE
-                WHEN LOWER(TRIM({$i}.sentido)) IN ({$lista}) THEN
-                    CASE
-                        WHEN {$res} <= 0 THEN 1
-                        ELSE LEAST({$ia}.meta / {$res}, {$max})
-                    END
-                WHEN {$ia}.meta > 0 THEN {$res} / {$ia}.meta
-            END
-        ";
-    }
-
-    private function mesesAplicables(?string $frecuenciaNombre): array
-    {
-        $key = strtolower(trim($frecuenciaNombre ?? 'mensual'));
-        return self::MESES_POR_FRECUENCIA[$key] ?? self::MESES_POR_FRECUENCIA['mensual'];
-    }
-
-
-    private function baseIndicadoresAnioQuery()
-    {
-        $query = DB::table('indicadores_anio as ia')
-            ->join('indicadores as i', 'i.id', '=', 'ia.indicador_id')
-            ->where('ia.anio', $this->selectedAnio);
-
-        return $this->aplicarFiltros($query);
-    }
-
-    private function aplicarFiltros($query, string $aliasIndicadores = 'i')
-    {
-        if ($this->selectedArea !== 'todas') {
-            $query->where("{$aliasIndicadores}.area_id", $this->selectedArea);
-        }
-
-        if ($this->selectedFrecuencia !== 'todas') {
-            $query->where("{$aliasIndicadores}.frecuencia_id", $this->selectedFrecuencia);
-        }
-
-        return $query;
-    }
-
-
-    private function panelCacheSufijo(): string
-    {
-        return "{$this->selectedAnio}:{$this->selectedArea}:{$this->selectedFrecuencia}";
-    }
-
-    private function panelCacheTtl()
-    {
-        return now()->addSeconds(self::PANEL_CACHE_SEGUNDOS);
-    }
-
-    private function reconciliarIndicadorSeleccionado()
-    {
-        $idsValidos = $this->baseIndicadoresAnioQuery()
-            ->orderBy('i.id')
-            ->pluck('i.id');
-
-        if (!$idsValidos->contains($this->selectedIndicadorId)) {
-            $this->selectedIndicadorId = $idsValidos->first();
-        }
-    }
-
-    private function calcularMetricasGlobales(): object
-    {
-        $data = Cache::remember(
-            "dashboard:metricas:{$this->panelCacheSufijo()}",
-            $this->panelCacheTtl(),
-            function () {
-                $ratio = $this->ratioSql();
-
-                $sub = $this->baseIndicadoresAnioQuery()->selectRaw("
-                    ia.resultado_obtenido,
-                    ia.meta,
-                    {$ratio} as ratio
-                ");
-
-                $row = DB::query()->fromSub($sub, 't')
-                    ->selectRaw("
-                        AVG(ratio) * 100 as cumplimiento_global,
-                        SUM(CASE WHEN ratio < 1 THEN 1 ELSE 0 END) as en_rojo,
-                        SUM(CASE WHEN ratio >= 1 THEN 1 ELSE 0 END) as en_meta,
-                        SUM(CASE WHEN ratio BETWEEN 0.85 AND 0.999999 THEN 1 ELSE 0 END) as en_riesgo,
-                        SUM(CASE WHEN ratio < 0.85 THEN 1 ELSE 0 END) as critico
-                    ")
-                    ->first();
-
-                return [
-                    'cumplimiento_global' => (float) ($row->cumplimiento_global ?? 0),
-                    'en_rojo'             => (int) ($row->en_rojo ?? 0),
-                    'en_meta'             => (int) ($row->en_meta ?? 0),
-                    'en_riesgo'           => (int) ($row->en_riesgo ?? 0),
-                    'critico'             => (int) ($row->critico ?? 0),
-                ];
-            }
-        );
-
-        return (object) $data;
-    }
-
-    private function catalogos(): array
-    {
-        return [
-            'areas' => Cache::remember('dashboard:areas', now()->addHours(6), function () {
-                return DB::table('areas')->get();
-            }),
-            'frecuencias' => Cache::remember('dashboard:frecuencias', now()->addHours(6), function () {
-                return DB::table('frecuencias_indicadores')->orderBy('id')->get();
-            }),
-        ];
-    }
-
-
-    private function calcularHeatmap()
-    {
-        return Cache::remember(
-            "dashboard:heatmap:{$this->panelCacheSufijo()}",
-            $this->panelCacheTtl(),
-            function () {
-                $heatmapQuery = DB::table('indicadores as i')
-                    ->join('indicadores_anio as ia', 'i.id', '=', 'ia.indicador_id')
-                    ->leftJoin('seguimientos as s', 'ia.id', '=', 's.indicador_anio_id')
-                    ->leftJoin('frecuencias_indicadores as f', 'i.frecuencia_id', '=', 'f.id')
-                    ->select(
-                        'i.id as indicador_id',
-                        'i.nombre as indicador_nombre',
-                        'i.area_id',
-                        'i.sentido',
-                        'ia.meta',
-                        'ia.resultado_obtenido',
-                        'f.nombre as frecuencia_nombre',
-                        's.mes',
-                        's.valor'
-                    )
-                    ->where('ia.anio', $this->selectedAnio);
-
-                $this->aplicarFiltros($heatmapQuery);
-
-                return $heatmapQuery->get()->groupBy('indicador_id');
-            }
-        );
-    }
-
-
-    private function calcularSerieIndicador(): array
-    {
-        $indicadorInfo = null;
-        $chartActual = array_fill(0, 12, null);
-        $chartAnterior = array_fill(0, 12, null);
-        $metaActual = 0;
-
-        if (!$this->selectedIndicadorId) {
-            return [$indicadorInfo, $chartActual, $chartAnterior, $metaActual];
-        }
-
-        // i.* ya incluye i.sentido
-        $indicadorInfo = DB::table('indicadores as i')
-            ->leftJoin('frecuencias_indicadores as f', 'i.frecuencia_id', '=', 'f.id')
-            ->where('i.id', $this->selectedIndicadorId)
-            ->select('i.*', 'f.nombre as frecuencia_nombre')
-            ->first();
-
-        $mesesAplicables = $this->mesesAplicables($indicadorInfo->frecuencia_nombre ?? null);
-
-        $cacheKey = "dashboard:serie:{$this->selectedIndicadorId}:{$this->selectedAnio}";
-
-        ['actual' => $indAnioActual, 'anterior' => $indAnioAnt, 'seguimientos' => $seguimientos] =
-            Cache::remember($cacheKey, $this->panelCacheTtl(), function () {
-                $aniosData = DB::table('indicadores_anio')
-                    ->where('indicador_id', $this->selectedIndicadorId)
-                    ->whereIn('anio', [$this->selectedAnio, $this->selectedAnio - 1])
-                    ->get()
-                    ->keyBy('anio');
-
-                $indAnioActual = $aniosData->get($this->selectedAnio);
-                $indAnioAnt = $aniosData->get($this->selectedAnio - 1);
-
-                $idsAnio = array_filter([
-                    $indAnioActual->id ?? null,
-                    $indAnioAnt->id ?? null,
-                ]);
-
-                $seguimientos = empty($idsAnio)
-                    ? collect()
-                    : DB::table('seguimientos')
-                    ->whereIn('indicador_anio_id', $idsAnio)
-                    ->get()
-                    ->groupBy('indicador_anio_id');
-
-                return [
-                    'actual' => $indAnioActual,
-                    'anterior' => $indAnioAnt,
-                    'seguimientos' => $seguimientos,
-                ];
-            });
-
-        if ($indAnioActual) {
-            $metaActual = $indAnioActual->meta;
-            $segActual = ($seguimientos->get($indAnioActual->id) ?? collect())
-                ->pluck('valor', 'mes');
-
-            foreach (range(1, 12) as $m) {
-                $chartActual[$m - 1] = in_array($m, $mesesAplicables, true)
-                    ? (isset($segActual[$m]) ? (float) $segActual[$m] : null)
-                    : null;
-            }
-        }
-
-        if ($indAnioAnt) {
-            $segAnt = ($seguimientos->get($indAnioAnt->id) ?? collect())
-                ->pluck('valor', 'mes');
-
-            foreach (range(1, 12) as $m) {
-                $chartAnterior[$m - 1] = in_array($m, $mesesAplicables, true)
-                    ? (isset($segAnt[$m]) ? (float) $segAnt[$m] : null)
-                    : null;
-            }
-        }
-
-        return [$indicadorInfo, $chartActual, $chartAnterior, $metaActual];
-    }
-
-
-    private function calcularRankingAreas()
-    {
-        return Cache::remember(
-            "dashboard:ranking:{$this->panelCacheSufijo()}",
-            $this->panelCacheTtl(),
-            function () {
-                $ratio = $this->ratioSql();
-
-                // Se quitó "ia.meta > 0": un indicador descendente puede tener meta 0
-                // (ej. 0 accidentes). Los ratios NULL (ascendente sin meta) los ignora AVG().
-                $rankingQuery = DB::table('areas as a')
-                    ->join('indicadores as i', 'a.id', '=', 'i.area_id')
-                    ->join('indicadores_anio as ia', 'i.id', '=', 'ia.indicador_id')
-                    ->where('ia.anio', $this->selectedAnio);
-
-                if ($this->selectedArea !== 'todas') {
-                    $rankingQuery->where('a.id', $this->selectedArea);
-                }
-                if ($this->selectedFrecuencia !== 'todas') {
-                    $rankingQuery->where('i.frecuencia_id', $this->selectedFrecuencia);
-                }
-
-                return $rankingQuery
-                    ->groupBy('a.id', 'a.nombre')
-                    ->select('a.nombre', DB::raw("ROUND(AVG({$ratio}) * 100, 1) as promedio"))
-                    ->orderByDesc('promedio')
-                    ->get();
-            }
-        );
-    }
-
-
-    private function calcularMacroMensual(): array
-    {
-        $macroMensual = Cache::remember(
-            "dashboard:macro:{$this->panelCacheSufijo()}",
-            $this->panelCacheTtl(),
-            function () {
-                $macroQuery = DB::table('seguimientos as s')
-                    ->join('indicadores_anio as ia', 's.indicador_anio_id', '=', 'ia.id')
-                    ->join('indicadores as i', 'i.id', '=', 'ia.indicador_id')
-                    ->where('ia.anio', $this->selectedAnio);
-                $this->aplicarFiltros($macroQuery);
-
-                return $macroQuery
-                    ->groupBy('s.mes')
-                    ->select('s.mes', DB::raw('SUM(s.valor) as total'))
-                    ->pluck('total', 'mes')
-                    ->toArray();
-            }
-        );
-
-        $macroMensualData = array_fill(0, 12, 0);
-        foreach (range(1, 12) as $m) {
-            $macroMensualData[$m - 1] = isset($macroMensual[$m]) ? (float) $macroMensual[$m] : 0;
-        }
-
-        return $macroMensualData;
-    }
-
 
     public static function flushDashboardCache(?int $anio = null): void
     {
-        if ($anio === null) {
+        Tablero::flush();
+    }
+
+    #[Computed]
+    public function anios(): array
+    {
+        $anios = Tablero::aniosDisponibles();
+
+        return $anios ?: [(int) now()->year];
+    }
+
+    #[Computed]
+    public function panel(): array
+    {
+        return (new Tablero(
+            (int) $this->selectedAnio,
+            $this->selectedArea === 'todas' ? null : (int) $this->selectedArea,
+            $this->selectedFrecuencia === 'todas' ? null : (int) $this->selectedFrecuencia,
+        ))->panel();
+    }
+
+    private function anioPorDefecto(): int
+    {
+        $actual = (int) now()->year;
+        $anios = $this->anios;
+
+        // El año en curso si tiene datos; si no, el más reciente que no sea futuro.
+        if (in_array($actual, $anios, true)) {
+            return $actual;
+        }
+
+        return collect($anios)->first(fn ($a) => $a <= $actual) ?? $anios[0];
+    }
+
+    private function normalizarFiltros(): void
+    {
+        $this->selectedAnio = in_array((int) $this->selectedAnio, $this->anios, true)
+            ? (int) $this->selectedAnio
+            : $this->anioPorDefecto();
+
+        $catalogos = Tablero::catalogos();
+
+        if (!collect($catalogos['areas'])->contains('id', (int) $this->selectedArea)) {
+            $this->selectedArea = 'todas';
+        }
+        if (!collect($catalogos['frecuencias'])->contains('id', (int) $this->selectedFrecuencia)) {
+            $this->selectedFrecuencia = 'todas';
+        }
+    }
+
+    private function reconciliarIndicador(): void
+    {
+        $indicadores = $this->panel['indicadores'];
+        $id = (int) $this->selectedIndicadorId;
+
+        if (isset($indicadores[$id])) {
+            $this->selectedIndicadorId = $id;
             return;
         }
+        $this->selectedIndicadorId = $this->panel['alertas'][0] ?? array_key_first($indicadores);
+    }
+
+    private function detalleIndicador(array $panel): ?array
+    {
+        $ind = $panel['indicadores'][$this->selectedIndicadorId] ?? null;
+
+        if (!$ind) {
+            return null;
+        }
+
+        $anterior = $panel['series_anterior'][$ind['id']] ?? null;
+        $reportados = array_filter($ind['meses'], fn ($m) => $m['valor'] !== null);
+
+        $mejor = null;
+        foreach ($reportados as $mes => $m) {
+            if ($m['ratio'] !== null && ($mejor === null || $m['ratio'] > $reportados[$mejor]['ratio'])) {
+                $mejor = $mes;
+            }
+        }
+
+        return $ind + [
+            'serie_actual'   => array_values(array_map(fn ($m) => $m['aplica'] ? $m['valor'] : null, $ind['meses'])),
+            'serie_anterior' => $anterior['valores'] ?? array_fill(0, 12, null),
+            'estados_mes'    => array_values(array_column($ind['meses'], 'estado')),
+            'meta_anterior'  => $anterior['meta'] ?? null,
+            'mejor_mes'      => $mejor,
+        ];
+    }
+
+    private function datosGraficas(array $panel, ?array $detalle): array
+    {
+        $r = $panel['resumen'];
+
+        return [
+            'anio'     => $panel['anio'],
+            'tendencia' => [
+                'actual'   => $panel['tendencia'],
+                'anterior' => $panel['tendencia_anterior'],
+            ],
+            'semaforo' => [$r['en_meta'], $r['en_riesgo'], $r['critico'], $r['sin_dato']],
+            'areas'    => $panel['areas'],
+            'cobertura' => $panel['cobertura'],
+            'indicador' => $detalle ? [
+                'nombre'      => $detalle['nombre'],
+                'actual'      => $detalle['serie_actual'],
+                'anterior'    => $detalle['serie_anterior'],
+                'estados'     => $detalle['estados_mes'],
+                'meta'        => $detalle['meta'],
+                'descendente' => $detalle['descendente'],
+            ] : null,
+        ];
     }
 
     public function render()
     {
-        $catalogos = $this->catalogos();
-        $metricas = $this->calcularMetricasGlobales();
-        $heatmapData = $this->calcularHeatmap();
-        [$indicadorInfo, $chartActual, $chartAnterior, $metaActual] = $this->calcularSerieIndicador();
-        $rankingAreas = $this->calcularRankingAreas();
-        $macroMensualData = $this->calcularMacroMensual();
-
-        $this->dispatch('update-executive-charts', [
-            'interanual' => [
-                'actual' => $chartActual,
-                'anterior' => $chartAnterior,
-                'meta' => (float) $metaActual,
-                'label' => $indicadorInfo->nombre ?? 'Indicador',
-                'anioActual' => $this->selectedAnio,
-                'anioAnterior' => $this->selectedAnio - 1,
-                'descendente' => self::esDescendente($indicadorInfo->sentido ?? null),
-            ],
-            'semaforo' => [
-                $metricas->en_meta,
-                $metricas->en_riesgo,
-                $metricas->critico,
-            ],
-            'ranking' => [
-                'labels' => $rankingAreas->pluck('nombre')->toArray(),
-                'values' => $rankingAreas->pluck('promedio')->toArray(),
-            ],
-            'macroMensual' => $macroMensualData,
-        ]);
+        $panel = $this->panel;
+        $detalle = $this->detalleIndicador($panel);
+        $graficas = $this->datosGraficas($panel, $detalle);
+        $this->dispatch('executive-charts', graficas: $graficas);
 
         return view('livewire.executive-dashboard', [
-            'areas' => $catalogos['areas'],
-            'frecuencias' => $catalogos['frecuencias'],
-            'cumplimientoGlobal' => round($metricas->cumplimiento_global, 1),
-            'indicadoresEnRojo' => $metricas->en_rojo,
-            'heatmapData' => $heatmapData,
-            'indicadorInfo' => $indicadorInfo,
+            'catalogos' => Tablero::catalogos(),
+            'panel'     => $panel,
+            'resumen'   => $panel['resumen'],
+            'detalle'   => $detalle,
+            'graficas'  => $graficas,
+            'meses'     => ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
         ])->layout('layouts.admin');
     }
 }

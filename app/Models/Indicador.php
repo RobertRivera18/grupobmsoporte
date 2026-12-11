@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InvalidaTableroIndicadores;
 use Illuminate\Database\Eloquent\Model;
 
 class Indicador extends Model
 {
+    use InvalidaTableroIndicadores;
+
     protected $fillable = [
         'area_id',
         'nombre',

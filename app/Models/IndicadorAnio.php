@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InvalidaTableroIndicadores;
 use Illuminate\Database\Eloquent\Model;
 
 class IndicadorAnio extends Model
 {
+    use InvalidaTableroIndicadores;
+
     protected $table = 'indicadores_anio';
 
     protected $fillable = [

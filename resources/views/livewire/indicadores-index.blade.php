@@ -1,221 +1,224 @@
-<div x-data="{ showForm: false }" x-on:close-form.window="showForm = false" class="space-y-6 max-w-7xl mx-auto">
+@php
+    $estilos = [
+        'meta' => ['label' => 'En meta', 'pill' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', 'dot' => 'bg-emerald-500'],
+        'riesgo' => ['label' => 'En riesgo', 'pill' => 'bg-amber-50 text-amber-700 ring-amber-600/20', 'dot' => 'bg-amber-500'],
+        'critico' => ['label' => 'Crítico', 'pill' => 'bg-rose-50 text-rose-700 ring-rose-600/20', 'dot' => 'bg-rose-500'],
+        'sin_dato' => ['label' => 'Sin evaluar', 'pill' => 'bg-slate-50 text-slate-500 ring-slate-500/20', 'dot' => 'bg-slate-300'],
+    ];
+    $num = function ($v) {
+        if ($v === null) return '—';
+        $t = number_format($v, 2, ',', '.');
+        return rtrim(rtrim($t, '0'), ',');
+    };
+    $sentidos = \App\Livewire\IndicadoresIndex::SENTIDOS;
+    $indicadores = $this->indicadores;
+    $seguimiento = $this->seguimiento;
+@endphp
 
+<div x-data="{ q: '' }"
+    x-on:toast.window="Swal.fire({ toast: true, position: 'top-end', icon: $event.detail.icon, title: $event.detail.title, timer: 3500, timerProgressBar: true, showConfirmButton: false })"
+    class="space-y-4">
 
-    <div class="bg-white shadow-xl rounded-2xl border border-gray-100 overflow-hidden transition-all duration-300">
-
-        {{-- Header --}}
-        <div class="bg-gradient-to-r from-indigo-50/80 via-white to-white border-b border-gray-100 px-6 py-5">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div class="flex items-center gap-4">
-                    <div class="bg-indigo-600 text-white p-3 rounded-xl shadow-md shadow-indigo-200">
-                        <i class="fa-solid fa-chart-column text-xl"></i>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h2 class="text-xl font-extrabold text-gray-900 tracking-tight">
-                                Indicadores del Área
-                            </h2>
-                            @if ($indicadores && count($indicadores) > 0)
-                                <span
-                                    class="bg-indigo-100 text-indigo-700 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-                                    {{ count($indicadores) }}
-                                </span>
-                            @endif
-                        </div>
-                        <p class="text-sm text-gray-500 mt-0.5">
-                            Gestiona y monitorea los indicadores de medición clave
-                        </p>
-                    </div>
-                </div>
-
-                {{-- Botón crear --}}
-                <button type="button" x-show="!showForm" @click="showForm = true"
-                    class="inline-flex items-center justify-center px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl shadow-md shadow-indigo-100 hover:shadow-lg transition-all transform active:scale-95">
-                    <i class="fas fa-plus mr-2 text-xs"></i>
-                    Nuevo Indicador
-                </button>
-            </div>
+    {{-- ================= ENCABEZADO ================= --}}
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-900">Indicadores del área</h2>
+            <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">{{ $indicadores->count() }}</span>
         </div>
-
-        {{-- Lista --}}
-        <div class="p-6">
-            @if ($indicadores && count($indicadores) > 0)
-                <div class="grid grid-cols-1 gap-4">
-                    @foreach ($indicadores as $indicador)
-                        <div wire:key="indicador-{{ $indicador->id }}"
-                            class="group bg-white hover:bg-indigo-50/30 border border-gray-200/80 hover:border-indigo-200 rounded-xl p-4 sm:p-5 transition-all duration-200 shadow-sm hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-
-                            <div class="flex items-start sm:items-center gap-4">
-                                <div
-                                    class="bg-indigo-50 text-indigo-600 p-3 rounded-xl group-hover:bg-indigo-100 transition-colors shrink-0">
-                                    <i class="fa-solid fa-chart-line text-lg"></i>
-                                </div>
-                                <div>
-                                    <h3
-                                        class="font-semibold text-gray-900 text-base sm:text-lg group-hover:text-indigo-900 transition-colors">
-                                        {{ $indicador->nombre }}
-                                    </h3>
-                                    @if (isset($indicador->frecuencia))
-                                        <span class="inline-flex items-center text-xs text-gray-500 mt-1 gap-1">
-                                            <i class="far fa-clock"></i> Frecuencia:
-                                            {{ $indicador->frecuencia->nombre ?? 'N/A' }}
-                                        </span>
-                                    @endif
-                                </div>
-                            </div>
-
-                            {{-- Acciones --}}
-                            <div
-                                class="flex items-center justify-end gap-1.5 pt-3 sm:pt-0 border-t sm:border-t-0 border-gray-100">
-                                <a href="{{ route('admin.areas.indicadores.show', [$area->id, $indicador->id]) }}"
-                                    class="inline-flex items-center justify-center px-3 py-2 text-gray-600 hover:text-indigo-600 hover:bg-indigo-100/60 rounded-xl transition-all text-sm font-medium"
-                                    title="Ver detalles">
-                                    <i class="fas fa-eye sm:mr-1.5"></i>
-                                    <span class="hidden sm:inline">Ver</span>
-                                </a>
-
-
-                                @role('Admin')
-                                    <!-- Editar -->
-                                    <button @click="showForm = true" wire:click="editIndicador({{ $indicador->id }})"
-                                        class="inline-flex items-center justify-center px-3 py-2 text-gray-600 hover:text-amber-600 hover:bg-amber-100/60 rounded-xl transition-all text-sm font-medium"
-                                        title="Editar">
-                                        <i class="fas fa-edit sm:mr-1.5"></i>
-                                        <span class="hidden sm:inline">Editar</span>
-                                    </button>
-
-                                    <!-- Eliminar -->
-                                    <button wire:click="destroyIndicador({{ $indicador->id }})"
-                                        onclick="return confirm('¿Estás seguro de eliminar este indicador?')"
-                                        class="inline-flex items-center justify-center px-3 py-2 text-gray-600 hover:text-red-600 hover:bg-red-100/60 rounded-xl transition-all text-sm font-medium"
-                                        title="Eliminar">
-                                        <i class="far fa-trash-alt sm:mr-1.5"></i>
-                                        <span class="hidden sm:inline">Eliminar</span>
-                                    </button>
-                                @endrole
-                            </div>
-
-                        </div>
-                    @endforeach
+        <div class="flex items-center gap-2">
+            @if ($indicadores->count() > 3)
+                <div class="relative">
+                    <i class="fas fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                    <input type="search" x-model="q" placeholder="Filtrar indicadores…"
+                        class="w-52 rounded-xl border-slate-300 py-2 pl-9 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 </div>
-            @else
-                {{-- Estado vacío --}}
-                <div class="text-center py-16 px-4">
-                    <div
-                        class="inline-flex items-center justify-center w-20 h-20 bg-indigo-50 text-indigo-400 rounded-full mb-4 shadow-inner">
-                        <i class="fa-solid fa-chart-column text-3xl"></i>
-                    </div>
-                    <h3 class="text-lg font-bold text-gray-900 mb-1">
-                        No hay indicadores registrados
-                    </h3>
-                    <p class="text-sm text-gray-500 max-w-sm mx-auto mb-6">
-                        Comienza creando el primer indicador de medición para estructurar el seguimiento de esta área.
-                    </p>
-                    <button @click="showForm = true"
-                        class="inline-flex items-center px-5 py-2.5 bg-indigo-600 text-white font-medium text-sm rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
-                        <i class="fas fa-plus mr-2"></i>
-                        Crear primer indicador
-                    </button>
-                </div>
+            @endif
+            @if ($puedeCrear)
+                <button type="button" wire:click="crear"
+                    class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 active:scale-95">
+                    <i class="fas fa-plus text-xs"></i> Nuevo indicador
+                </button>
             @endif
         </div>
     </div>
 
-    {{-- ============================= --}}
-    {{-- FORMULARIO CREAR / EDITAR --}}
-    {{-- ============================= --}}
-    <div x-show="showForm" x-transition:enter="transition ease-out duration-300"
-        x-transition:enter-start="opacity-0 transform translate-y-4"
-        x-transition:enter-end="opacity-100 transform translate-y-0"
-        x-transition:leave="transition ease-in duration-200"
-        x-transition:leave-start="opacity-100 transform translate-y-0"
-        x-transition:leave-end="opacity-0 transform translate-y-4"
-        class="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden" style="display: none;">
+    {{-- ================= LISTADO ================= --}}
+    @if ($indicadores->isEmpty())
+        <div class="flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+            <span class="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 text-xl text-indigo-400"><i class="fas fa-chart-column"></i></span>
+            <h3 class="text-sm font-semibold text-slate-700">Esta área aún no tiene indicadores</h3>
+            <p class="mt-1 max-w-sm text-xs text-slate-500">Crea el primer indicador para empezar a registrar metas y seguimientos mensuales.</p>
+            @if ($puedeCrear)
+                <button type="button" wire:click="crear" class="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+                    Crear primer indicador
+                </button>
+            @endif
+        </div>
+    @else
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <ul class="divide-y divide-slate-100">
+                @foreach ($indicadores as $indicador)
+                    @php
+                        $seg = $seguimiento[$indicador->id] ?? null;
+                        $estado = $seg['estado'] ?? 'sin_dato';
+                        [$sentidoTxt, $sentidoIcono, $sentidoClase] = $sentidos[$indicador->sentido] ?? $sentidos['ascendente'];
+                        $url = route('admin.areas.indicadores.show', [$area, $indicador]);
+                    @endphp
+                    <li wire:key="indicador-{{ $indicador->id }}"
+                        data-buscar="{{ mb_strtolower($indicador->nombre) }}"
+                        x-show="!q || $el.dataset.buscar.includes(q.toLowerCase())"
+                        class="group flex flex-col gap-3 px-5 py-4 transition hover:bg-slate-50/70 lg:flex-row lg:items-center">
 
-        {{-- Header --}}
-        <div class="px-6 py-5 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-            <div class="flex items-center gap-3">
-                <div class="bg-indigo-100 text-indigo-600 p-2.5 rounded-xl">
-                    <i class="fas fa-sliders-h"></i>
+                        <a href="{{ $url }}" class="flex min-w-0 flex-1 items-start gap-3">
+                            <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full {{ $estilos[$estado]['dot'] }}" title="{{ $estilos[$estado]['label'] }}"></span>
+                            <span class="min-w-0">
+                                <span class="block font-semibold text-slate-800 group-hover:text-indigo-700">{{ $indicador->nombre }}</span>
+                                <span class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                                        <i class="far fa-clock"></i> {{ $indicador->frecuencia->nombre ?? 'Sin frecuencia' }}
+                                    </span>
+                                    <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ring-1 ring-inset {{ $sentidoClase }}" title="{{ $sentidoTxt }}">
+                                        <i class="fas {{ $sentidoIcono }}"></i> {{ ucfirst($indicador->sentido ?? 'ascendente') }}
+                                    </span>
+                                    @if ($indicador->forma_calculo)
+                                        <span class="hidden max-w-md truncate text-slate-400 md:inline" title="{{ $indicador->forma_calculo }}">· {{ $indicador->forma_calculo }}</span>
+                                    @endif
+                                </span>
+                            </span>
+                        </a>
+
+                        {{-- Métricas del año en curso --}}
+                        <div class="grid grid-cols-4 gap-2 text-center lg:w-[26rem] lg:shrink-0">
+                            <div class="rounded-lg bg-slate-50 px-2 py-1.5">
+                                <p class="text-[10px] uppercase tracking-wide text-slate-400">Meta {{ $anio }}</p>
+                                <p class="text-sm font-bold tabular-nums text-slate-700">{{ $seg ? $num($seg['meta']) : '—' }}</p>
+                            </div>
+                            <div class="rounded-lg bg-slate-50 px-2 py-1.5">
+                                <p class="text-[10px] uppercase tracking-wide text-slate-400">Resultado</p>
+                                <p class="text-sm font-bold tabular-nums text-slate-700">{{ $seg ? $num($seg['resultado']) : '—' }}</p>
+                            </div>
+                            <div class="rounded-lg bg-slate-50 px-2 py-1.5">
+                                <p class="text-[10px] uppercase tracking-wide text-slate-400">Reportes</p>
+                                <p class="text-sm font-bold tabular-nums {{ $seg && $seg['reportados'] < $seg['esperados'] ? 'text-rose-600' : 'text-slate-700' }}">
+                                    {{ $seg && $seg['esperados'] ? $seg['reportados'] . '/' . $seg['esperados'] : '—' }}
+                                </p>
+                            </div>
+                            <div class="flex items-center justify-center">
+                                @if ($seg)
+                                    <span class="inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ring-1 ring-inset {{ $estilos[$estado]['pill'] }}">
+                                        {{ $seg['ratio'] !== null ? number_format($seg['ratio'] * 100, 0, ',', '.') . '%' : 'S/E' }}
+                                    </span>
+                                @else
+                                    <span class="text-[11px] italic text-slate-400" title="No hay meta registrada para {{ $anio }}">Sin año {{ $anio }}</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        {{-- Acciones --}}
+                        <div class="flex items-center justify-end gap-0.5 lg:w-28 lg:shrink-0">
+                            <a href="{{ $url }}" title="Ver seguimiento"
+                                class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-indigo-600"><i class="fas fa-eye text-xs"></i></a>
+                            @if ($puedeGestionar)
+                                <button type="button" wire:click="editIndicador({{ $indicador->id }})" title="Editar"
+                                    class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-amber-600"><i class="fas fa-pen text-xs"></i></button>
+                                <button type="button" title="Eliminar"
+                                    x-on:click="Swal.fire({
+                                        title: '¿Eliminar indicador?',
+                                        html: @js('<b>' . e($indicador->nombre) . '</b><br><small>Se eliminará también todo su histórico de metas y seguimientos. Esta acción no se puede deshacer.</small>'),
+                                        icon: 'warning',
+                                        showCancelButton: true,
+                                        confirmButtonText: 'Sí, eliminar',
+                                        cancelButtonText: 'Cancelar',
+                                        confirmButtonColor: '#e11d48',
+                                        reverseButtons: true,
+                                    }).then((r) => r.isConfirmed && $wire.destroyIndicador({{ $indicador->id }}))"
+                                    class="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><i class="fas fa-trash text-xs"></i></button>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    {{-- ================= MODAL CREAR / EDITAR ================= --}}
+    <div x-data="{ abierto: @entangle('mostrarFormulario') }" x-show="abierto" x-cloak
+        x-on:keydown.escape.window="abierto && $wire.cerrarFormulario()"
+        class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+        <div x-show="abierto" x-transition.opacity class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" wire:click="cerrarFormulario"></div>
+
+        <form wire:submit="save" x-show="abierto"
+            x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-y-4 opacity-0 sm:scale-95" x-transition:enter-end="translate-y-0 opacity-100 sm:scale-100"
+            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+            x-init="$watch('abierto', v => v && $nextTick(() => $refs.nombre?.focus()))"
+            class="relative flex max-h-[95vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+
+            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl {{ $editingIndicadorId ? 'bg-amber-50 text-amber-600' : 'bg-indigo-50 text-indigo-600' }}">
+                        <i class="fas {{ $editingIndicadorId ? 'fa-pen' : 'fa-plus' }}"></i>
+                    </span>
+                    <div>
+                        <h3 class="font-bold text-slate-900">{{ $editingIndicadorId ? 'Editar indicador' : 'Nuevo indicador' }}</h3>
+                        <p class="text-xs text-slate-500">{{ $area->nombre }}</p>
+                    </div>
                 </div>
-                <div>
-                    <h3 class="text-lg font-bold text-gray-900">
-                        {{ $editingIndicadorId ? 'Editar Indicador' : 'Nuevo Indicador' }}
-                    </h3>
-                    <p class="text-xs text-gray-500">
-                        Completa los campos requeridos para la gestión del indicador
-                    </p>
-                </div>
+                <button type="button" wire:click="cerrarFormulario" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Cerrar">
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
 
-            <button type="button" @click="showForm = false; $wire.call('resetForm')"
-                class="text-gray-400 hover:text-gray-600 hover:bg-gray-200/60 p-2 rounded-xl transition">
-                <i class="fas fa-times text-lg"></i>
-            </button>
-        </div>
-
-        {{-- Formulario --}}
-        <form wire:submit="{{ $editingIndicadorId ? 'update' : 'store' }}" class="p-6 space-y-6">
-
-            <div class="space-y-4">
-                {{-- Nombre --}}
+            <div class="space-y-5 overflow-y-auto px-6 py-5">
                 <div>
-                    <x-label for="nombre" value="Nombre del Indicador" class="font-semibold text-gray-700 mb-1" />
-                    <x-input id="nombre" wire:model="nombre"
-                        class="w-full rounded-xl border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 shadow-sm"
-                        placeholder="Ej: Tiempo de respuesta promedio" />
-                    <x-input-error for="nombre" class="mt-1" />
+                    <label for="ind-nombre" class="mb-1 block text-sm font-semibold text-slate-700">Nombre <span class="text-rose-500">*</span></label>
+                    <input id="ind-nombre" x-ref="nombre" type="text" wire:model="nombre" maxlength="255" placeholder="Ej. Tiempo de respuesta promedio"
+                        class="w-full rounded-xl text-sm shadow-sm focus:ring-indigo-500 @error('nombre') border-rose-400 @else border-slate-300 focus:border-indigo-500 @enderror">
+                    @error('nombre') <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p> @enderror
                 </div>
 
-                {{-- Forma de cálculo --}}
                 <div>
-                    <x-label value="Forma de Cálculo" class="font-semibold text-gray-700 mb-1" />
-                    <textarea wire:model="forma_calculo" rows="4"
-                        class="w-full border-gray-300 rounded-xl focus:ring-indigo-500 focus:border-indigo-500 shadow-sm text-sm"
-                        placeholder="Describe la metodología o fórmula de cálculo del indicador..."></textarea>
-                    <x-input-error for="forma_calculo" class="mt-1" />
+                    <label for="ind-forma" class="mb-1 block text-sm font-semibold text-slate-700">Forma de cálculo</label>
+                    <textarea id="ind-forma" wire:model="forma_calculo" rows="3" placeholder="Ej. (Tickets resueltos a tiempo / Tickets totales) × 100"
+                        class="w-full rounded-xl text-sm shadow-sm focus:ring-indigo-500 @error('forma_calculo') border-rose-400 @else border-slate-300 focus:border-indigo-500 @enderror"></textarea>
+                    @error('forma_calculo') <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p> @enderror
                 </div>
-                {{-- Sentido / Orientación de la Meta --}}
+
+                <fieldset>
+                    <legend class="mb-2 text-sm font-semibold text-slate-700">Comportamiento deseado <span class="text-rose-500">*</span></legend>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        @foreach ($sentidos as $valor => [$txt, $icono])
+                            <label class="flex cursor-pointer flex-col gap-1 rounded-xl border p-3 text-xs transition has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/60 has-[:checked]:ring-1 has-[:checked]:ring-indigo-500 border-slate-200 hover:border-slate-300">
+                                <input type="radio" wire:model="sentido" value="{{ $valor }}" class="sr-only">
+                                <span class="flex items-center gap-1.5 font-semibold text-slate-800"><i class="fas {{ $icono }} text-indigo-500"></i> {{ ucfirst($valor) }}</span>
+                                <span class="text-slate-500">{{ $txt }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('sentido') <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p> @enderror
+                </fieldset>
+
                 <div>
-                    <x-label value="Sentido / Comportamiento deseado" class="font-semibold text-gray-700 mb-1" />
-                    <select wire:model="sentido"
-                        class="w-full border-gray-300 rounded-xl focus:ring-indigo-500 focus:border-indigo-500 shadow-sm text-sm bg-white">
-                        <option value="ascendente">⬆️ Ascendente (A mayor resultado, mejor)
-                        </option>
-                        <option value="descendente">⬇️ Descendente (A menor resultado, mejor)</option>
-                        <option value="mantenimiento">🎯 Mantenimiento (El resultado debe ser exacto a la meta)</option>
-                    </select>
-                    <x-input-error for="sentido" class="mt-1" />
-                </div>
-                {{-- Frecuencia --}}
-                <div>
-                    <x-label value="Frecuencia de Medición" class="font-semibold text-gray-700 mb-1" />
-                    <select wire:model="frecuencia_id"
-                        class="w-full border-gray-300 rounded-xl border-gray-300 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm text-sm bg-white">
+                    <label for="ind-frecuencia" class="mb-1 block text-sm font-semibold text-slate-700">Frecuencia de medición <span class="text-rose-500">*</span></label>
+                    <select id="ind-frecuencia" wire:model="frecuencia_id"
+                        class="w-full rounded-xl bg-white text-sm shadow-sm focus:ring-indigo-500 @error('frecuencia_id') border-rose-400 @else border-slate-300 focus:border-indigo-500 @enderror">
                         <option value="">Seleccione una frecuencia</option>
-                        @foreach ($frecuencias as $freq)
+                        @foreach ($this->frecuencias as $freq)
                             <option value="{{ $freq->id }}">{{ $freq->nombre }}</option>
                         @endforeach
                     </select>
-                    <x-input-error for="frecuencia_id" class="mt-1" />
+                    @error('frecuencia_id') <p class="mt-1 text-xs font-medium text-rose-600">{{ $message }}</p> @enderror
                 </div>
             </div>
 
-            {{-- Acciones --}}
-            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-5 border-t border-gray-100">
-                <button type="button" @click="showForm = false; $wire.call('resetForm')"
-                    class="w-full sm:w-auto px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-xl transition text-center">
-                    <i class="fas fa-times mr-2"></i>
-                    Cancelar
-                </button>
-
-                <button type="submit"
-                    class="w-full sm:w-auto inline-flex items-center justify-center px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl shadow-md shadow-indigo-100 transition">
-                    <i class="fas fa-save mr-2"></i>
-                    {{ $editingIndicadorId ? 'Actualizar Indicador' : 'Guardar Indicador' }}
+            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4 sm:flex-row sm:justify-end">
+                <button type="button" wire:click="cerrarFormulario" class="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancelar</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="save"
+                    class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-70">
+                    <i class="fas fa-floppy-disk" wire:loading.remove wire:target="save"></i>
+                    <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="save"></i>
+                    {{ $editingIndicadorId ? 'Guardar cambios' : 'Crear indicador' }}
                 </button>
             </div>
-
         </form>
     </div>
 </div>

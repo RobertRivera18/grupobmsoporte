@@ -120,7 +120,9 @@ Route::get(
     [AreaController::class, 'showIndicador']
 )->name('admin.areas.indicadores.show');
 
+// La eliminación se realiza desde el componente Livewire IndexAreas (con confirmación y validaciones).
 Route::resource('/areas', AreaController::class)
+    ->except('destroy')
     ->names('admin.areas');
 Route::resource('/incidentes', IncidenteController::class)
     ->names('admin.incidentes');
