@@ -2,7 +2,8 @@
   REGISTRO DE CAMBIOS PARA SUBIR A PRODUCCION (cPanel)
   Proyecto: grupobmsoporte
   Fecha: 13/12/2026
-  Modulos: Gestion de Recargas (reportes), Cuadrillas, Excel de recargas
+  Modulos: Gestion de Recargas (reportes), Cuadrillas, Excel de recargas,
+           Equipos-Cuadrillas
 =====================================================================
 
 Rutas relativas a la raiz del proyecto (donde estan app/, resources/, routes/).
@@ -20,6 +21,7 @@ Componentes Livewire
   app/Livewire/Admin/Reportes/EditarReporte.php
   app/Livewire/CreateReportRecargas.php
   app/Livewire/CuadrillaIndex.php
+  app/Livewire/EquiposCuadrillas.php
   app/Livewire/ReportRecargas.php
 
 Modelos
@@ -37,12 +39,14 @@ Vistas
   resources/views/admin/cuadrillas/create.blade.php
   resources/views/admin/cuadrillas/edit.blade.php
   resources/views/admin/cuadrillas/index.blade.php
+  resources/views/admin/equipos/tecnicos.blade.php
   resources/views/admin/reportes/create.blade.php
   resources/views/admin/reportes/edit.blade.php
   resources/views/admin/reportes/index.blade.php
   resources/views/livewire/admin/reportes/editar-reporte.blade.php
   resources/views/livewire/create-report-recargas.blade.php
   resources/views/livewire/cuadrilla-index.blade.php
+  resources/views/livewire/equipos-cuadrillas.blade.php
   resources/views/livewire/report-recargas.blade.php
 
 
@@ -148,4 +152,22 @@ CUADRILLAS
   - Listado: tarjetas de resumen, filtro por empresa, busqueda por integrante,
     solo integrantes activos, sin consultas N+1.
   - Rutas de cuadrillas limitadas a index, create, edit, destroy.
+
+EQUIPOS-CUADRILLAS (componente EquiposCuadrillas)
+  - Las alertas y errores ahora SI se muestran (antes no habia listener en
+    la pagina y ninguna accion daba aviso).
+  - Al retirar un integrante o desasignar un equipo se puede escribir el
+    motivo (se guarda en el historial; si se deja vacio: "Desasignacion manual").
+  - Asignar revalida que el colaborador este activo y libre, y que el equipo
+    este habilitado y libre (evita duplicados por doble clic o pestañas).
+  - Al reemplazar un comprobante se borra el archivo anterior (sin huerfanos);
+    descargar solo aparece si existe comprobante.
+  - Validaciones de plantillas de actas antes de generarlas.
+  - Orden de firmantes consistente entre el modal y las actas
+    (1er integrante = responsable, 2do = receptor).
+  - UI: tarjetas por cuadrilla, resumen/filtros rapidos (sin integrantes,
+    sin equipos, sin comprobante), filtro por ciudad, iconos por tipo de equipo,
+    modales con el nombre de la cuadrilla, carga de archivo con barra de
+    progreso, firma con pasos (responsable/receptor), vista previa y "Rehacer".
+  - Orden del listado: alfabetico por nombre de cuadrilla.
 =====================================================================
