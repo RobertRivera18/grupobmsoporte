@@ -2,31 +2,78 @@
 
 namespace App\Livewire;
 
-use Livewire\Component;
 use App\Models\Report;
-use App\Services\ExcelRecargasService;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
 
 class ReportRecargas extends Component
 {
-    public $reportes;
+    use WithPagination;
 
-    public function mount()
+    #[Url(except: '')]
+    public string $search = '';
+
+    public function updatingSearch(): void
     {
-        $this->reportes = Report::withCount('detalles')->get();
+        $this->resetPage();
     }
 
-    public function eliminarReporte($id)
+    public function eliminarReporte(int $id): void
     {
-        $reporte = Report::findOrFail($id);
-        $reporte->delete();
+        abort_unless(auth()->user()?->hasRole('Admin'), 403, 'No tienes permisos para eliminar reportes.');
 
-        $this->reportes = Report::withCount('detalles')->get(); 
-        $this->dispatch('success', message: 'Reporte eliminado correctamente.');
+        DB::transaction(function () use ($id) {
+            $reporte = Report::findOrFail($id);
+            $reporte->detalles()->delete();
+            $reporte->delete();
+        });
+
+        $this->dispatch('swal', [
+            'icon' => 'success',
+            'title' => 'Reporte eliminado',
+            'toast' => true,
+            'position' => 'top-end',
+            'timer' => 3000,
+            'showConfirmButton' => false,
+        ]);
     }
 
-    
+    private function resumen(): array
+    {
+        $agregado = Report::query()
+            ->selectRaw('COUNT(*) as reportes, COALESCE(SUM(total), 0) as monto')
+            ->first();
+
+        $ultimo = Report::withCount('detalles')
+            ->orderByDesc('fecha_registro')
+            ->orderByDesc('id')
+            ->first();
+
+        return [
+            'reportes' => (int) $agregado->reportes,
+            'monto' => (float) $agregado->monto,
+            'ultimo' => $ultimo,
+        ];
+    }
+
     public function render()
     {
-        return view('livewire.report-recargas');
+        $term = trim($this->search);
+
+        $reportes = Report::withCount('detalles')
+            ->when($term !== '', fn($q) => $q->where(fn($q) => $q
+                ->where('mes', 'like', "%{$term}%")
+                ->orWhere('fecha_registro', 'like', "%{$term}%")))
+            ->orderByDesc('fecha_registro')
+            ->orderByDesc('id')
+            ->paginate(15);
+
+        return view('livewire.report-recargas', [
+            'reportes' => $reportes,
+            'resumen' => $this->resumen(),
+            'esAdmin' => auth()->user()?->hasRole('Admin') ?? false,
+        ]);
     }
 }

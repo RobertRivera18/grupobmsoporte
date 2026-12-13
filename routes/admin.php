@@ -82,6 +82,7 @@ Route::resource('/equipos', EquiposController::class)
     ->names('admin.equipos');
 
 Route::resource('/cuadrillas', CuadrillaController::class)
+    ->only(['index', 'create', 'edit', 'destroy'])
     ->middleware(['can:Gestion de cuadrillas'])
     ->names('admin.cuadrillas');
 
@@ -107,7 +108,9 @@ Route::resource('/tipoequipos', TipoEquipoController::class)
     ->middleware(['can:Gestion de Tipos de Equipos'])
     ->names('admin.tipoequipos');
 
-Route::resource('/reportes', ReportController::class)->names('admin.reportes')
+Route::resource('/reportes', ReportController::class)
+    ->only(['index', 'create', 'edit', 'update'])
+    ->names('admin.reportes')
     ->middleware(['can:Gestion de Reportes']);
 
 Route::resource('/tipocontratos', TipoContratoController::class)

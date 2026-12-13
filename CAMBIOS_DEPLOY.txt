@@ -1,0 +1,151 @@
+=====================================================================
+  REGISTRO DE CAMBIOS PARA SUBIR A PRODUCCION (cPanel)
+  Proyecto: grupobmsoporte
+  Fecha: 13/12/2026
+  Modulos: Gestion de Recargas (reportes), Cuadrillas, Excel de recargas
+=====================================================================
+
+Rutas relativas a la raiz del proyecto (donde estan app/, resources/, routes/).
+
+
+---------------------------------------------------------------------
+1) ARCHIVOS MODIFICADOS  ->  REEMPLAZAR EN EL SERVIDOR
+---------------------------------------------------------------------
+
+Controladores
+  app/Http/Controllers/Admin/CuadrillaController.php
+  app/Http/Controllers/Admin/ReportController.php
+
+Componentes Livewire
+  app/Livewire/Admin/Reportes/EditarReporte.php
+  app/Livewire/CreateReportRecargas.php
+  app/Livewire/CuadrillaIndex.php
+  app/Livewire/ReportRecargas.php
+
+Modelos
+  app/Models/Cuadrilla.php
+  app/Models/Report.php
+
+Servicios
+  app/Services/ExcelRecargasService.php
+
+Rutas
+  routes/admin.php
+    (solo cambian los bloques Route::resource de 'cuadrillas' y 'reportes')
+
+Vistas
+  resources/views/admin/cuadrillas/create.blade.php
+  resources/views/admin/cuadrillas/edit.blade.php
+  resources/views/admin/cuadrillas/index.blade.php
+  resources/views/admin/reportes/create.blade.php
+  resources/views/admin/reportes/edit.blade.php
+  resources/views/admin/reportes/index.blade.php
+  resources/views/livewire/admin/reportes/editar-reporte.blade.php
+  resources/views/livewire/create-report-recargas.blade.php
+  resources/views/livewire/cuadrilla-index.blade.php
+  resources/views/livewire/report-recargas.blade.php
+
+
+---------------------------------------------------------------------
+2) ARCHIVOS NUEVOS  ->  SUBIR (crear las carpetas si no existen)
+---------------------------------------------------------------------
+
+PHP
+  app/Livewire/Admin/Cuadrillas/CuadrillaForm.php        [carpeta nueva: Cuadrillas/]
+  app/Livewire/Concerns/SeleccionaCuadrillas.php         [carpeta nueva: Concerns/]
+  app/Services/CuadrillaService.php
+
+Vistas
+  resources/views/admin/partials/swal-listener.blade.php               [carpeta nueva: partials/]
+  resources/views/livewire/admin/cuadrillas/cuadrilla-form.blade.php   [carpeta nueva: cuadrillas/]
+  resources/views/livewire/partials/cuadrilla-acciones.blade.php
+  resources/views/livewire/partials/cuadrilla-empresa.blade.php
+  resources/views/livewire/partials/cuadrilla-estado.blade.php
+  resources/views/livewire/partials/cuadrilla-integrantes.blade.php
+  resources/views/livewire/recargas/partials/check-header.blade.php    [carpetas nuevas: recargas/partials/]
+  resources/views/livewire/recargas/partials/ciudad-badge.blade.php
+  resources/views/livewire/recargas/partials/integrantes.blade.php
+  resources/views/livewire/recargas/partials/lineas.blade.php
+  resources/views/livewire/recargas/partials/toolbar.blade.php
+
+
+---------------------------------------------------------------------
+3) ARCHIVOS ELIMINADOS  ->  BORRAR DEL SERVIDOR (opcional, no se usaban)
+---------------------------------------------------------------------
+
+  app/Livewire/EditReport.php
+  resources/views/livewire/edit-report.blade.php
+
+
+---------------------------------------------------------------------
+4) NO SUBIR (cambios locales previos, no forman parte de este trabajo)
+---------------------------------------------------------------------
+
+  app/Policies/VehiculoPolicy.php   (modificado)
+  .env.example                      (borrado)
+
+
+---------------------------------------------------------------------
+5) PASOS OBLIGATORIOS DESPUES DE SUBIR
+---------------------------------------------------------------------
+
+[ ] a) Compilar estilos en tu PC (hay clases nuevas de Tailwind):
+         npm run build
+       y subir la carpeta completa:
+         public/build/   (manifest.json + carpeta assets/)
+       Sin este paso las pantallas nuevas se veran sin estilos.
+
+[ ] b) Limpiar caches de Laravel (Terminal de cPanel, en la raiz del proyecto):
+         php artisan optimize:clear
+       Si en produccion usas route:cache / config:cache, vuelve a ejecutarlos despues.
+
+    NO se requieren migraciones ni composer install
+    (no hay cambios en base de datos ni paquetes nuevos).
+
+
+---------------------------------------------------------------------
+6) RESUMEN DE LO QUE CAMBIO
+---------------------------------------------------------------------
+
+GESTION DE RECARGAS (reportes)
+  - Listado: tarjetas de resumen, busqueda por mes/fecha, paginacion,
+    etiqueta "MES EN CURSO" / "CERRADO", confirmacion al eliminar.
+  - Crear: filtro por ciudad, casilla "marcar visibles", filas clicables,
+    barra fija con total y confirmacion antes de generar.
+  - Editar: cambios resaltados (NUEVA / SE QUITARA / SIN LINEA), filtro
+    "solo seleccionadas", confirmacion al guardar, aviso de cambios sin guardar.
+  - Regla de edicion por MES CALENDARIO (validada en el servidor):
+      * Admin edita cualquier reporte.
+      * Los demas roles solo editan el reporte creado en el mes actual;
+        los meses anteriores se abren en SOLO LECTURA (pueden exportar Excel).
+      * El mes se toma de created_at (fecha_registro cambia en cada edicion).
+  - Seguridad: valor de recarga ya no se puede manipular desde el navegador,
+    eliminar/crear exige rol Admin, operadores solo modifican su ciudad,
+    se pueden borrar observaciones, los avisos (SweetAlert) ahora se muestran.
+  - Rendimiento: se eliminaron consultas N+1 (de 1+2xN a 3 consultas).
+  - Ruta "ver reporte" (show) retirada: estaba rota (metodo inexistente y
+    columna recarga_realizada que no existe en la BD).
+
+EXCEL DE RECARGAS
+  - Corregidas celdas combinadas de la plantilla (E65:G65, E66:G66) que
+    tapaban linea/cuadrilla/integrante.
+  - Bordes, alineacion y formato aplicados a todo el detalle generado.
+  - Total dinamico (formula SUM) debajo del ultimo registro, ya no fijo en H77.
+  - Solo integrantes y lineas ACTIVOS (antes salian personas que ya no estaban).
+
+CUADRILLAS
+  - CORRECCION CRITICA: editar una cuadrilla borraba el historial de
+    integrantes (sync). Ahora se cierra la asignacion con fecha_fin y
+    motivo de salida, sin borrar registros.
+  - Solo se ofrecen colaboradores activos y sin cuadrilla.
+  - Eliminar se bloquea si la cuadrilla tiene historial (integrantes, equipos,
+    reportes, inventario, actas); se sugiere dejarla "En revision".
+  - Confirmacion de eliminar funciona tras filtrar/paginar.
+  - Editar/eliminar/cambiar estado solo para Admin (validado en servidor).
+  - Nuevo formulario Livewire (crear y editar) sin jQuery/DataTables:
+    datos generales, integrantes con historial, buscador de colaboradores,
+    equipos asignados, barra fija de guardado.
+  - Listado: tarjetas de resumen, filtro por empresa, busqueda por integrante,
+    solo integrantes activos, sin consultas N+1.
+  - Rutas de cuadrillas limitadas a index, create, edit, destroy.
+=====================================================================

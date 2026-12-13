@@ -6,4 +6,5 @@
 
     @livewire('admin.reportes.editar-reporte', ['reporte' => $reporte])
 
+    @include('admin.partials.swal-listener')
 </x-admin-layout>

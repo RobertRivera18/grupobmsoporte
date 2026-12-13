@@ -2,101 +2,87 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\SeleccionaCuadrillas;
 use App\Models\Cuadrilla;
 use App\Models\Report;
-use App\Models\ReporteRecargaDetalle;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
 class CreateReportRecargas extends Component
 {
-    public $seleccionadas = []; 
-    public $valorRecarga = 10.50;
-    public $search = '';
+    use SeleccionaCuadrillas;
 
-    // Método helper para reutilizar la consulta con buscador y filtros
-    private function getCuadrillasQuery()
+    public function mount(): void
     {
-        return Cuadrilla::whereHas('equipos', function ($query) {
-                $query->where('tipo_equipo_id', 4);
-            })
-            ->when($this->search, function ($query) {
-                $query->where(function ($q) {
-                    $q->where('cua_nombre', 'like', '%' . $this->search . '%')
-                      ->orWhere('cua_ciudad', 'like', '%' . $this->search . '%')
-                      ->orWhereHas('equipos', fn($qEq) => $qEq->where('serie', 'like', '%' . $this->search . '%'))
-                      ->orWhereHas('users', fn($qUs) => $qUs->where('name', 'like', '%' . $this->search . '%'));
-                });
-            })
-            ->with([
-                'equipos' => function ($query) {
-                    $query->where('tipo_equipo_id', 4);
-                },
-                'users'
-            ])
-            ->orderBy('cua_ciudad', 'asc');
+        $this->autorizar();
     }
 
-    public function seleccionarTodas()
+    private function autorizar(): void
     {
-        // Selecciona todas las cuadrillas que coinciden con el filtro/búsqueda actual
-        $this->seleccionadas = $this->getCuadrillasQuery()
-            ->pluck('id')
-            ->map(fn($id) => (string) $id)
-            ->toArray();
+        abort_unless(auth()->user()?->hasRole('Admin'), 403, 'No tienes permisos para crear reportes.');
     }
 
-    public function deseleccionarTodas()
+    protected function cuadrillasBase(): Builder
     {
-        $this->seleccionadas = [];
+        return Cuadrilla::query()->conLineaActiva();
     }
 
     public function generarReporte()
     {
-        if (empty($this->seleccionadas)) {
-            $this->dispatch('error', message: 'Debes seleccionar al menos una cuadrilla.');
+        $this->autorizar();
+
+        // Solo se aceptan cuadrillas elegibles (evita IDs manipulados desde el cliente).
+        $ids = $this->cuadrillasBase()->whereIn('id', $this->idsSeleccionados())->pluck('id');
+
+        if ($ids->isEmpty()) {
+            $this->dispatch('swal', [
+                'icon' => 'warning',
+                'title' => 'Atención',
+                'text' => 'Debes seleccionar al menos una cuadrilla.',
+            ]);
             return;
         }
 
-        // Transacción DB para garantizar consistencia
-        DB::transaction(function () {
-            $total = count($this->seleccionadas) * $this->valorRecarga;
-
+        DB::transaction(function () use ($ids) {
             $reporte = Report::create([
-                'mes' => now()->translatedFormat('F Y'), 
-                'total' => $total,
-                'fecha_registro' => now()->toDateString(), 
+                'mes' => now()->translatedFormat('F Y'),
+                'total' => Report::calcularTotal($ids->count()),
+                'fecha_registro' => now()->toDateString(),
             ]);
 
-            foreach ($this->seleccionadas as $cuadrillaId) {
-                ReporteRecargaDetalle::create([
-                    'reporte_id' => $reporte->id,
-                    'cuadrilla_id' => $cuadrillaId,
-                    'valor_recarga' => $this->valorRecarga,
-                ]);
-            }
+            // Un solo INSERT para todos los detalles.
+            $reporte->cuadrillas()->attach(
+                $ids->mapWithKeys(fn($id) => [$id => ['valor_recarga' => Report::VALOR_RECARGA]])->all()
+            );
         });
-
-        $this->dispatch('success', message: 'Reporte generado correctamente.');
-        $this->seleccionadas = [];
 
         session()->flash('swal', [
             'icon' => 'success',
             'title' => '¡Bien hecho!',
-            'text' => 'Reporte Creado con éxito',
+            'text' => 'Reporte creado con éxito',
             'position' => 'top-end',
             'toast' => true,
             'timer' => 3000,
-            'showConfirmButton' => false
+            'showConfirmButton' => false,
         ]);
 
-        return redirect()->route('admin.reportes.index');
+        return $this->redirectRoute('admin.reportes.index');
     }
 
     public function render()
     {
-        $cuadrillas = $this->getCuadrillasQuery()->get();
+        $cuadrillas = $this->cuadrillasFiltradas()->conDatosRecarga()->get();
+        $cantidad = count($this->idsSeleccionados());
 
-        return view('livewire.create-report-recargas', compact('cuadrillas'));
+        return view('livewire.create-report-recargas', [
+            'cuadrillas' => $cuadrillas,
+            'conteo' => $this->conteoPorCiudad(),
+            'estadoHeader' => $this->estadoSeleccionVisible($cuadrillas),
+            'cantidad' => $cantidad,
+            'valorRecarga' => Report::VALOR_RECARGA,
+            'total' => Report::calcularTotal($cantidad),
+            'periodo' => now()->translatedFormat('F Y'),
+        ]);
     }
 }
