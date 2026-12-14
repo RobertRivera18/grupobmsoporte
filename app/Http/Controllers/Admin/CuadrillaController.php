@@ -5,10 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Cuadrilla;
 
-/**
- * Las vistas de crear/editar usan el componente Livewire
- * App\Livewire\Admin\Cuadrillas\CuadrillaForm, que gestiona el guardado.
- */
+
 class CuadrillaController extends Controller
 {
     public function index()

@@ -8,11 +8,12 @@
         'url' => route('admin.equipos.index'),
     ],
     [
-        'name' => 'Asigancion Usuarios-Equipos',
+        'name' => 'Asignación Usuarios-Equipos',
     ],
 ]">
 
-    @livewire('usuarios-equipos')
+    @include('admin.partials.swal-listener')
 
+    @livewire('usuarios-equipos')
 
 </x-admin-layout>

@@ -12,7 +12,6 @@ class GraficaRecargas extends Component
 
     public function render()
     {
-        // Últimos 6 reportes (antes se tomaban los 6 más antiguos), en orden cronológico.
         $reportes = $this->rememberDashboard('recargas', fn () => Report::query()
             ->select('id', 'mes', 'total')
             ->latest('id')

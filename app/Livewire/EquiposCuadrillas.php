@@ -91,7 +91,10 @@ class EquiposCuadrillas extends Component
 
     private function cuadrillasBase(): Builder
     {
-        return Cuadrilla::query()->visiblesParaRol($this->rol());
+        // Solo cuadrillas activas (estado = 1)
+        return Cuadrilla::query()
+            ->where((new Cuadrilla)->qualifyColumn('estado'), 1)
+            ->visiblesParaRol($this->rol());
     }
 
     private function colaboradoresLibres(): Builder

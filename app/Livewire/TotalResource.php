@@ -17,10 +17,10 @@ class TotalResource extends Component
 
     public function render()
     {
-        $data = $this->rememberDashboard('total-resource', function () {
-            // Una sola consulta agrupada en lugar de un COUNT por ciudad.
+        $data = $this->rememberDashboard('total-resource-activas', function () {
             $porCiudad = Cuadrilla::query()
                 ->selectRaw('cua_ciudad, COUNT(*) as total')
+                ->where('estado', 1)
                 ->whereIn('cua_ciudad', [1, 2])
                 ->groupBy('cua_ciudad')
                 ->pluck('total', 'cua_ciudad');

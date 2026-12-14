@@ -43,8 +43,6 @@ class IndexAreas extends Component
         }
 
         Gate::authorize('delete', $area);
-
-        // indicadores y procesos se borran en cascada: se bloquea para no perder histórico.
         if ($area->indicadores_count > 0 || $area->auditoria_procesos_count > 0) {
             $this->toast('warning', "No se puede eliminar «{$area->nombre}»: tiene {$area->indicadores_count} indicador(es) y {$area->auditoria_procesos_count} proceso(s) de auditoría asociados.");
             return;
@@ -55,7 +53,6 @@ class IndexAreas extends Component
         $this->toast('success', "Área «{$area->nombre}» eliminada.");
     }
 
-    /** Admin ve todas las áreas; el resto, solo las que tiene a cargo. */
     #[Computed]
     public function areas()
     {

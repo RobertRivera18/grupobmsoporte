@@ -8,10 +8,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
-/**
- * Gráfica del año: valores por periodo coloreados según cumplimiento, meta y promedio.
- * Se actualiza en sitio cuando SeguimientoPorAnio guarda un periodo (sin re-montarse).
- */
+
 class GraficaIndicador extends Component
 {
     #[Locked]

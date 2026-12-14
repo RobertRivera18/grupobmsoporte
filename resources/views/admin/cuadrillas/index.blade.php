@@ -9,7 +9,6 @@
 
     @push('js')
         <script>
-            // Delegado: sigue funcionando después de que Livewire re-renderice la tabla.
             document.addEventListener('submit', (e) => {
                 const form = e.target.closest('form.formularioEliminar');
                 if (!form || form.dataset.confirmado) return;
