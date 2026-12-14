@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\SalidaEquipo;
-use Illuminate\Http\Request;
 
 class SalidaEquiposController extends Controller
 {
@@ -17,10 +16,11 @@ class SalidaEquiposController extends Controller
     {
         return view('admin.salidas.create');
     }
-    
 
-   public function edit(SalidaEquipo $salidaequipo)
-{
-    return view('admin.salidas.edit', compact('salidaequipo'));
-}
+    public function edit(SalidaEquipo $salidaequipo)
+    {
+        abort_unless($salidaequipo->puedeVer(auth()->user()), 403);
+
+        return view('admin.salidas.edit', compact('salidaequipo'));
+    }
 }

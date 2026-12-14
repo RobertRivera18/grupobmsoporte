@@ -49,7 +49,7 @@ class Equipos extends Model
 
     public function salidas()
     {
-        return $this->hasMany(SalidaEquipo::class);
+        return $this->hasMany(SalidaEquipo::class, 'equipo_id');
     }
 
     public function solicitudesDesvinculacion()

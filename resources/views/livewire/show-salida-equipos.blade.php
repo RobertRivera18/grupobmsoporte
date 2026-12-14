@@ -1,201 +1,236 @@
-<div class="max-w-4xl mx-auto bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl">
+@php
+    use App\Models\SalidaEquipo;
 
-    {{-- Mensajes --}}
-    @if (session()->has('message'))
-        <div class="mb-6 p-4 bg-green-100 text-green-800 rounded-xl border border-green-300">
-            {{ session('message') }}
-        </div>
-    @endif
+    $s = $salidaequipo;
+    [$label, $icono, $color] = SalidaEquipo::ESTADOS[$s->estado] ?? [ucfirst($s->estado), 'fa-circle', 'bg-gray-100 text-gray-600 ring-gray-200'];
+    $rechazada = $s->estado === SalidaEquipo::RECHAZADO;
 
-    {{-- Header --}}
-    <div class="flex justify-between items-center mb-8 border-b pb-4">
+    // Línea de tiempo: [título, fecha, completado, icono]
+    $pasos = [
+        ['Solicitada', $s->created_at, true, 'fa-paper-plane'],
+        [$rechazada ? 'Rechazada' : 'Aprobada', $s->fecha_aprobacion, (bool) $s->fecha_aprobacion, $rechazada ? 'fa-xmark' : 'fa-check'],
+    ];
+    if (!$rechazada) {
+        $pasos[] = ['Salida del equipo', $s->fecha_entrega, (bool) $s->fecha_entrega, 'fa-right-from-bracket'];
+        $pasos[] = ['Devuelto', $s->fecha_devolucion, (bool) $s->fecha_devolucion, 'fa-rotate-left'];
+    }
+    $dias = $s->fecha_salida_solicitada && $s->fecha_retorno_estimada
+        ? (int) $s->fecha_salida_solicitada->copy()->startOfDay()->diffInDays($s->fecha_retorno_estimada->copy()->startOfDay()) + 1
+        : null;
+@endphp
+
+<div class="max-w-5xl mx-auto space-y-5">
+
+    {{-- Encabezado --}}
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
-            <h2 class="text-2xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
-                <i class="fas fa-laptop text-blue-600"></i>
-                Detalle de Solicitud
-            </h2>
-            <p class="text-sm text-gray-500">
-                Información completa de la solicitud de salida
-            </p>
-            <p class="text-sm text-gray-500">
-                Fecha de solicitud: <span class="font-bold">{{ $salidaequipo->created_at->format('d/M/Y H:s') }}</span>
-            </p>
-
+            <a href="{{ route('admin.salidas.index') }}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-indigo-600 mb-1">
+                <i class="fas fa-arrow-left text-[10px]"></i> Solicitudes
+            </a>
+            <h1 class="text-2xl font-bold text-gray-900 flex items-center gap-3 flex-wrap">
+                Solicitud #{{ $s->id }}
+                <span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md ring-1 ring-inset {{ $color }}">
+                    <i class="fas {{ $icono }}"></i> {{ $label }}
+                </span>
+                @if ($s->vencida)
+                    <span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-red-50 text-red-700 ring-1 ring-inset ring-red-200">
+                        <i class="fas fa-triangle-exclamation"></i> Retorno vencido
+                    </span>
+                @endif
+            </h1>
+            <p class="text-sm text-gray-500">Creada el {{ $s->created_at?->format('d/m/Y \a \l\a\s H:i') }}</p>
         </div>
 
-        {{-- Estado --}}
-        <span
-            class="px-3 py-1 text-xs font-semibold rounded-full
-            @if ($salidaequipo->estado == 'pendiente') bg-yellow-100 text-yellow-800
-            @elseif($salidaequipo->estado == 'aprobado') bg-green-100 text-green-800
-            @elseif($salidaequipo->estado == 'rechazado') bg-red-100 text-red-800
-            @else bg-gray-200 text-gray-700 @endif
-        ">
-            {{ strtoupper($salidaequipo->estado) }}
-        </span>
-    </div>
-
-    {{-- GRID INFO --}}
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-
-        <div>
-            <p class="text-gray-500 text-xs">Usuario</p>
-            <p class="font-semibold text-gray-800 dark:text-white">
-                {{ $salidaequipo->user->name ?? '-' }}
-            </p>
-        </div>
-
-        <div>
-            <p class="text-gray-500 text-xs">Equipo</p>
-            <p class="font-semibold text-gray-800 dark:text-white">
-                {{ $salidaequipo->equipos->nombre ?? '-' }}
-            </p>
-        </div>
-
-        <div>
-            <p class="text-gray-500 text-xs">Marca / Modelo</p>
-            <p class="font-medium text-gray-700 dark:text-gray-300">
-                {{ $salidaequipo->equipos->marca ?? '-' }} - {{ $salidaequipo->equipos->modelo ?? '-' }}
-            </p>
-        </div>
-
-        <div>
-            <p class="text-gray-500 text-xs">Serie</p>
-            <p class="font-medium text-gray-700 dark:text-gray-300">
-                {{ $salidaequipo->equipos->serie ?? '-' }}
-            </p>
-        </div>
-
-        <div>
-            <p class="text-gray-500 text-xs">Fecha salida</p>
-            <p class="font-medium">
-                {{ \Carbon\Carbon::parse($salidaequipo->fecha_salida_solicitada)->format('d/m/Y') }}
-            </p>
-        </div>
-
-        <div>
-            <p class="text-gray-500 text-xs">Fecha retorno</p>
-            <p class="font-medium">
-                {{ \Carbon\Carbon::parse($salidaequipo->fecha_retorno_estimada)->format('d/m/Y') }}
-            </p>
-        </div>
-
-        @if ($salidaequipo->aprobador)
-            <div class="md:col-span-2">
-                <p class="text-gray-500 text-xs">Revisado por</p>
-                <p class="font-medium text-green-700">
-                    {{ $salidaequipo->aprobador->name }}
-                </p>
+        {{-- Acciones del revisor según el estado --}}
+        @if ($esRevisor)
+            <div class="flex flex-wrap gap-2">
+                @if ($s->puedePasarA(SalidaEquipo::RECHAZADO))
+                    <button type="button" wire:click="abrirModalRechazo" wire:loading.attr="disabled"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg disabled:opacity-50">
+                        <i class="fas fa-xmark"></i> Rechazar
+                    </button>
+                @endif
+                @if ($s->puedePasarA(SalidaEquipo::APROBADO))
+                    <button type="button" wire:click="aprobar" wire:loading.attr="disabled"
+                        wire:confirm="¿Aprobar la salida de {{ $s->equipo->nombre ?? 'este equipo' }}?"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm disabled:opacity-50">
+                        <i class="fas fa-check" wire:loading.remove wire:target="aprobar"></i>
+                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="aprobar"></i>
+                        Aprobar
+                    </button>
+                @endif
+                @if ($s->puedePasarA(SalidaEquipo::ENTREGADO))
+                    <button type="button" wire:click="marcarEntregado" wire:loading.attr="disabled"
+                        wire:confirm="¿Registrar que el equipo salió hoy?"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-sky-600 hover:bg-sky-700 rounded-lg shadow-sm disabled:opacity-50">
+                        <i class="fas fa-right-from-bracket" wire:loading.remove wire:target="marcarEntregado"></i>
+                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="marcarEntregado"></i>
+                        Registrar salida
+                    </button>
+                @endif
+                @if ($s->puedePasarA(SalidaEquipo::DEVUELTO))
+                    <button type="button" wire:click="marcarDevuelto" wire:loading.attr="disabled"
+                        wire:confirm="¿Registrar que el equipo fue devuelto?"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm disabled:opacity-50">
+                        <i class="fas fa-rotate-left" wire:loading.remove wire:target="marcarDevuelto"></i>
+                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="marcarDevuelto"></i>
+                        Registrar devolución
+                    </button>
+                @endif
             </div>
         @endif
-
     </div>
 
-    {{-- Motivo --}}
-    <div class="mt-6">
-        <p class="text-gray-500 text-xs mb-1">Motivo de Salida </p>
-        <div class="bg-gray-100 dark:bg-gray-700 p-4 rounded-xl text-gray-700 dark:text-gray-300">
-            {{ $salidaequipo->motivo }}
-        </div>
-    </div>
+    <div class="grid lg:grid-cols-3 gap-5">
 
-    {{-- ACCIONES --}}
-    @role('Admin')
-        @if ($salidaequipo->estado === 'pendiente')
-            <div class="mt-8 flex gap-4 justify-end">
-                {{-- Rechazar --}}
-                <button wire:click="abrirModalRechazo" wire:loading.attr="disabled"
-                    class="px-5 py-2 rounded-xl border border-red-500 text-red-600 hover:bg-red-50 transition flex items-center gap-2">
+        {{-- Columna principal --}}
+        <div class="lg:col-span-2 space-y-5">
 
-                    <span wire:loading.remove wire:target="abrirModalRechazo">
-                        <i class="fas fa-times"></i> Rechazar
-                    </span>
-                    <span wire:loading wire:target="abrirModalRechazo">
-                        Abriendo...
-                    </span>
-                </button>
-
-
-                {{-- Aprobar --}}
-                <button wire:click="aprobar" wire:loading.attr="disabled"
-                    class="px-5 py-2 rounded-xl bg-green-600 text-white hover:bg-green-700 transition flex items-center gap-2 shadow-md">
-
-                    <span wire:loading.remove wire:target="aprobar">
-                        <i class="fas fa-check"></i> Aprobar
-                    </span>
-                    <span wire:loading wire:target="aprobar">
-                        Procesando...
-                    </span>
-                </button>
-
-            </div>
-        @endif
-    @endrole
-    @if ($salidaequipo->estado === 'rechazado' && $salidaequipo->motivo_rechazo)
-        <div class="mt-6">
-            <p class="text-red-500 text-xs mb-1">Motivo de Rechazo</p>
-            <div class="bg-red-50 border border-red-200 p-4 rounded-xl text-red-700">
-                {{ $salidaequipo->motivo_rechazo }}
-            </div>
-        </div>
-    @endif
-
-    {{-- Volver --}}
-    <div class="mt-8 border-t pt-4">
-        <a href="{{ route('admin.salidas.index') }}"
-            class="text-sm text-blue-600 hover:underline flex items-center gap-1">
-            <i class="fas fa-arrow-left"></i>
-            Volver al listado
-        </a>
-    </div>
-
-    @if ($mostrarModalRechazo)
-        <div class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 transition">
-
-            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-xl w-full max-w-md animate-fadeIn">
-
-                {{-- Header --}}
-                <h2 class="text-lg font-semibold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-                    <i class="fas fa-exclamation-triangle text-red-500"></i>
-                    Motivo de rechazo
-                </h2>
-
-                {{-- Texto --}}
-                <textarea wire:model.defer="motivo_rechazo"
-                    class="w-full border rounded-xl p-3 dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-red-400" rows="4"
-                    placeholder="Escribe el motivo del rechazo..."></textarea>
-
-                @error('motivo_rechazo')
-                    <span class="text-red-500 text-sm">{{ $message }}</span>
-                @enderror
-
-
-
-
-                {{-- Botones --}}
-                <div class="mt-5 flex justify-end gap-3">
-
-                    <button wire:click="$set('mostrarModalRechazo', false)"
-                        class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg">
-                        Cancelar
-                    </button>
-
-                    <button wire:click="confirmarRechazo" wire:loading.attr="disabled"
-                        class="px-4 py-2 bg-red-600 text-white hover:bg-red-700 rounded-lg flex items-center gap-2">
-
-                        <span wire:loading.remove wire:target="confirmarRechazo">
-                            Confirmar rechazo
-                        </span>
-
-                        <span wire:loading wire:target="confirmarRechazo">
-                            Guardando...
-                        </span>
-                    </button>
-
+            {{-- Equipo --}}
+            <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+                <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Equipo</h2>
+                <div class="flex items-start gap-4">
+                    <span class="w-12 h-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-laptop text-lg"></i></span>
+                    <dl class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 flex-1 text-sm">
+                        <div class="col-span-2 sm:col-span-3">
+                            <dt class="sr-only">Nombre</dt>
+                            <dd class="text-base font-semibold text-gray-900">{{ $s->equipo->nombre ?? 'Equipo eliminado' }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-gray-500">Marca</dt>
+                            <dd class="text-gray-800">{{ $s->equipo->marca ?? '—' }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-gray-500">Modelo</dt>
+                            <dd class="text-gray-800">{{ $s->equipo->modelo ?? '—' }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-gray-500">Serie</dt>
+                            <dd class="text-gray-800 font-mono">{{ $s->equipo->serie ?? '—' }}</dd>
+                        </div>
+                    </dl>
                 </div>
+            </section>
 
-            </div>
+            {{-- Periodo y motivo --}}
+            <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <div class="rounded-lg bg-gray-50 px-4 py-3">
+                        <p class="text-xs text-gray-500">Salida</p>
+                        <p class="text-sm font-semibold text-gray-900">{{ $s->fecha_salida_solicitada?->format('d/m/Y') ?? '—' }}</p>
+                    </div>
+                    <div class="rounded-lg bg-gray-50 px-4 py-3">
+                        <p class="text-xs text-gray-500">Retorno estimado</p>
+                        <p @class(['text-sm font-semibold', 'text-red-600' => $s->vencida, 'text-gray-900' => !$s->vencida])>
+                            {{ $s->fecha_retorno_estimada?->format('d/m/Y') ?? 'Sin definir' }}
+                        </p>
+                    </div>
+                    <div class="rounded-lg bg-gray-50 px-4 py-3">
+                        <p class="text-xs text-gray-500">Duración</p>
+                        <p class="text-sm font-semibold text-gray-900">{{ $dias ? $dias . ' día(s)' : '—' }}</p>
+                    </div>
+                </div>
+                <div>
+                    <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Motivo de la salida</h2>
+                    <p class="text-sm text-gray-700 whitespace-pre-line bg-gray-50 rounded-lg px-4 py-3">{{ $s->motivo }}</p>
+                </div>
+                @if ($rechazada && $s->motivo_rechazo)
+                    <div>
+                        <h2 class="text-xs font-semibold text-red-600 uppercase tracking-wide mb-1.5">Motivo del rechazo</h2>
+                        <p class="text-sm text-red-700 whitespace-pre-line bg-red-50 border border-red-100 rounded-lg px-4 py-3">{{ $s->motivo_rechazo }}</p>
+                    </div>
+                @endif
+            </section>
         </div>
-    @endif
 
+        {{-- Columna lateral --}}
+        <aside class="space-y-5">
+
+            {{-- Solicitante --}}
+            <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+                <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Solicitante</h2>
+                <div class="flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold uppercase shrink-0">
+                        {{ collect(preg_split('/\s+/', trim($s->user->name ?? '?')))->take(2)->map(fn($p) => mb_substr($p, 0, 1))->implode('') }}
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ $s->user->name ?? '—' }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ $s->user->email ?? '' }}</p>
+                        @if ($s->user?->cedula)
+                            <p class="text-[11px] font-mono text-gray-400">{{ $s->user->cedula }}</p>
+                        @endif
+                    </div>
+                </div>
+            </section>
+
+            {{-- Seguimiento --}}
+            <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+                <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-4">Seguimiento</h2>
+                <ol class="relative">
+                    @foreach ($pasos as [$titulo, $fecha, $hecho, $ico])
+                        <li class="relative flex gap-3 pb-5 last:pb-0">
+                            @unless ($loop->last)
+                                <span @class([
+                                    'absolute left-[13px] top-7 bottom-0 w-px',
+                                    'bg-indigo-200' => $hecho,
+                                    'bg-gray-200' => !$hecho,
+                                ])></span>
+                            @endunless
+                            <span @class([
+                                'relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-[11px] shrink-0',
+                                'bg-red-600 text-white' => $hecho && $rechazada && $loop->index === 1,
+                                'bg-indigo-600 text-white' => $hecho && !($rechazada && $loop->index === 1),
+                                'bg-white border-2 border-gray-200 text-gray-300' => !$hecho,
+                            ])><i class="fas {{ $ico }}"></i></span>
+                            <div class="pt-0.5">
+                                <p @class(['text-sm font-medium', 'text-gray-900' => $hecho, 'text-gray-400' => !$hecho])>{{ $titulo }}</p>
+                                <p class="text-xs text-gray-500">
+                                    {{ $fecha?->format('d/m/Y H:i') ?? 'Pendiente' }}
+                                    @if ($loop->index === 1 && $s->aprobador)
+                                        <span class="block text-gray-400">por {{ $s->aprobador->name }}</span>
+                                    @endif
+                                </p>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+            </section>
+        </aside>
+    </div>
+
+    {{-- ================= Modal rechazo ================= --}}
+    <x-dialog-modal wire:model="mostrarModalRechazo" maxWidth="lg">
+        <x-slot name="title">
+            <span class="flex items-center gap-2"><i class="fas fa-circle-xmark text-red-500"></i> Rechazar solicitud #{{ $s->id }}</span>
+            <span class="block text-xs font-normal text-gray-500 mt-0.5">El solicitante verá este motivo.</span>
+        </x-slot>
+
+        <x-slot name="content">
+            <form id="form-rechazo" wire:submit="confirmarRechazo">
+                <label for="motivo_rechazo" class="block text-xs font-medium text-gray-600 mb-1">Motivo del rechazo</label>
+                <textarea id="motivo_rechazo" wire:model="motivo_rechazo" rows="4" maxlength="1000" autofocus
+                    placeholder="Ej.: El equipo es requerido en la oficina durante esas fechas…"
+                    @class([
+                        'w-full text-sm rounded-lg focus:ring-2 focus:ring-red-500/20 focus:border-red-400',
+                        'border-red-300' => $errors->has('motivo_rechazo'),
+                        'border-gray-200' => !$errors->has('motivo_rechazo'),
+                    ])></textarea>
+                @error('motivo_rechazo')
+                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            </form>
+        </x-slot>
+
+        <x-slot name="footer">
+            <div class="flex gap-2">
+                <button type="button" x-on:click="$wire.mostrarModalRechazo = false"
+                    class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg">Cancelar</button>
+                <button type="submit" form="form-rechazo" wire:loading.attr="disabled" wire:target="confirmarRechazo"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50">
+                    <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="confirmarRechazo"></i>
+                    Confirmar rechazo
+                </button>
+            </div>
+        </x-slot>
+    </x-dialog-modal>
 </div>

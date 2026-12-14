@@ -2,68 +2,87 @@
 
 namespace App\Livewire;
 
-use Livewire\Component;
 use App\Models\SalidaEquipo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
 
 class SalidasIndex extends Component
 {
-    public $salidas;
+    use WithPagination;
 
-    public function mount()
+    private const POR_PAGINA = 15;
+
+    #[Url(except: '')]
+    public string $search = '';
+
+    #[Url(except: '')]
+    public string $estado = '';
+
+    public function updating($propiedad): void
     {
-        $this->cargarSalidas();
-    }
-
-    public function cargarSalidas()
-    {
-        $query = SalidaEquipo::with(['equipos', 'user', 'aprobador'])
-            ->latest();
-
-        // 👤 Si NO es admin → solo sus solicitudes
-        if (!Auth::user()->hasRole('Admin')) {
-            $query->where('usuario_id', Auth::id());
+        if (in_array($propiedad, ['search', 'estado'], true)) {
+            $this->resetPage();
         }
-
-        $this->salidas = $query->get();
     }
 
-    // ✅ Aprobar
-    public function aprobar($id)
+    public function limpiarFiltros(): void
     {
-        $salida = SalidaEquipo::findOrFail($id);
-
-        if ($salida->estado !== 'pendiente') return;
-
-        $salida->estado = 'aprobado';
-        $salida->aprobado_por = Auth::id();
-        $salida->fecha_aprobacion = now();
-        $salida->save();
-
-        $this->cargarSalidas();
-
-        session()->flash('message', 'Solicitud aprobada correctamente.');
+        $this->reset('search', 'estado');
+        $this->resetPage();
     }
 
-    // ❌ Rechazar
-    public function rechazar($id)
+    private function base(): Builder
     {
-        $salida = SalidaEquipo::findOrFail($id);
+        return SalidaEquipo::query()->visiblesPara(Auth::user());
+    }
 
-        if ($salida->estado !== 'pendiente') return;
+    private function conteos(): array
+    {
+        $conteos = $this->base()
+            ->toBase()
+            ->selectRaw('estado, COUNT(*) as total')
+            ->groupBy('estado')
+            ->pluck('total', 'estado')
+            ->map(fn($n) => (int) $n)
+            ->all();
 
-        $salida->estado = 'rechazado';
-        $salida->aprobado_por = Auth::id();
-        $salida->fecha_aprobacion = now();
-        $salida->save();
-
-        $this->cargarSalidas();
-
-        session()->flash('message', 'Solicitud rechazada.');
+        return ['' => array_sum($conteos)] + $conteos;
     }
 
     public function render()
     {
-        return view('livewire.salidas-index');
+        $esRevisor = SalidaEquipo::esRevisor(Auth::user());
+        $texto = trim($this->search);
+
+        $salidas = $this->base()
+            ->with([
+                'equipo:id,nombre,marca,modelo,serie',
+                'user:id,name',
+                'aprobador:id,name',
+            ])
+            ->when(array_key_exists($this->estado, SalidaEquipo::ESTADOS), fn($q) => $q->where('estado', $this->estado))
+            ->when($texto !== '', function ($query) use ($texto, $esRevisor) {
+                $like = "%{$texto}%";
+                $query->where(function ($q) use ($like, $esRevisor) {
+                    $q->whereHas('equipo', fn($e) => $e->where('nombre', 'like', $like)->orWhere('serie', 'like', $like));
+                    if ($esRevisor) {
+                        $q->orWhereHas('user', fn($u) => $u->where('name', 'like', $like));
+                    }
+                });
+            })
+            // Pendientes primero: es lo que requiere acción
+            ->orderByRaw('estado = ? DESC', [SalidaEquipo::PENDIENTE])
+            ->latest()
+            ->paginate(self::POR_PAGINA);
+
+        return view('livewire.salidas-index', [
+            'salidas' => $salidas,
+            'conteos' => $this->conteos(),
+            'esRevisor' => $esRevisor,
+            'hayFiltros' => $texto !== '' || $this->estado !== '',
+        ]);
     }
 }

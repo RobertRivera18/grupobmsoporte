@@ -216,6 +216,7 @@ Route::patch('auditorias/{auditoria}/estado', [AuditoriaController::class, 'camb
 
 //Ruta para solicitud permiso equipo
 Route::resource('/salidaequipos', SalidaEquiposController::class)
+    ->only(['index', 'create', 'edit'])
     ->names('admin.salidas');
 
 //Ruta Gestion de Vehiculos

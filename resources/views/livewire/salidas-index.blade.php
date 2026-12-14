@@ -1,158 +1,146 @@
-<div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg">
+@php
+    use App\Models\SalidaEquipo;
+@endphp
 
-    {{-- Header --}}
-    <div class="flex justify-between items-center mb-6">
+<div class="space-y-5">
+
+    {{-- Encabezado --}}
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-            <h2 class="text-xl font-semibold text-gray-800 dark:text-white">
-                Mis Solicitudes de Salida
-            </h2>
+            <h1 class="text-2xl font-bold text-gray-900">{{ $esRevisor ? 'Solicitudes de salida de equipos' : 'Mis solicitudes de salida' }}</h1>
             <p class="text-sm text-gray-500">
-                Historial de solicitudes de equipos
+                {{ $esRevisor ? 'Revisa, aprueba y controla la salida y devolución de equipos.' : 'Consulta el estado de tus solicitudes de salida de equipos.' }}
             </p>
         </div>
-
+        <a href="{{ route('admin.salidas.create') }}"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">
+            <i class="fas fa-plus text-xs"></i> Nueva solicitud
+        </a>
     </div>
 
-    {{-- Mensajes --}}
-    @if (session()->has('message'))
-        <div class="mb-4 p-3 bg-green-100 text-green-800 rounded-lg">
-            {{ session('message') }}
+    {{-- Filtros por estado --}}
+    <div class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        @foreach (['' => ['Todas', 'fa-layer-group', 'bg-indigo-50 text-indigo-700 ring-indigo-200']] + SalidaEquipo::ESTADOS as $clave => [$label, $icono, $color])
+            @php
+                $activo = $estado === $clave;
+                $n = $conteos[$clave] ?? 0;
+            @endphp
+            <button type="button" wire:click="$set('estado', '{{ $clave }}')" aria-pressed="{{ $activo ? 'true' : 'false' }}"
+                @class([
+                    'shrink-0 inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-lg text-sm font-medium border transition',
+                    'bg-white border-indigo-300 ring-1 ring-indigo-300 text-gray-900 shadow-sm' => $activo,
+                    'bg-white border-gray-200 text-gray-600 hover:border-gray-300' => !$activo,
+                ])>
+                <i class="fas {{ $icono }} text-xs {{ $activo ? 'text-indigo-600' : 'text-gray-400' }}"></i>
+                {{ $label }}
+                <span class="min-w-[1.5rem] text-center text-xs tabular-nums px-1.5 py-0.5 rounded-md ring-1 ring-inset {{ $n ? $color : 'bg-gray-50 text-gray-400 ring-gray-200' }}">{{ $n }}</span>
+            </button>
+        @endforeach
+    </div>
+
+    {{-- Búsqueda --}}
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400"><i class="fas fa-search text-xs"></i></span>
+            <input wire:model.live.debounce.400ms="search" type="search" aria-label="Buscar"
+                class="w-full pl-9 pr-8 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+                placeholder="{{ $esRevisor ? 'Buscar por equipo, serie o solicitante…' : 'Buscar por equipo o serie…' }}">
+            <span wire:loading.delay wire:target="search" class="absolute inset-y-0 right-0 pr-3 flex items-center text-indigo-500">
+                <i class="fas fa-circle-notch fa-spin text-xs"></i>
+            </span>
         </div>
-    @endif
+        @if ($hayFiltros)
+            <button type="button" wire:click="limpiarFiltros"
+                class="inline-flex items-center justify-center gap-1 px-3 text-xs font-medium text-gray-500 hover:text-red-600 transition">
+                <i class="fas fa-xmark"></i> Limpiar filtros
+            </button>
+        @endif
+    </div>
 
-    @if (session()->has('error'))
-        <div class="mb-4 p-3 bg-red-100 text-red-800 rounded-lg">
-            {{ session('error') }}
+    {{-- Listado --}}
+    <div class="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div class="hidden lg:grid grid-cols-12 gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100 text-[11px] font-semibold text-gray-500 uppercase tracking-wide">
+            <span class="col-span-4">Equipo</span>
+            <span class="col-span-2">{{ $esRevisor ? 'Solicitante' : 'Solicitada' }}</span>
+            <span class="col-span-3">Periodo</span>
+            <span class="col-span-2">Estado</span>
+            <span class="col-span-1"></span>
         </div>
-    @endif
 
-    {{-- Tabla --}}
-    <div class="overflow-x-auto border rounded-xl">
-
-        <table class="w-full text-sm text-left text-gray-500 dark:text-gray-400">
-
-            <thead class="text-xs uppercase bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                <tr>
-                    <th class="px-4 py-3">Fecha Solicitud</th>
-                    <th class="px-4 py-3">Equipo</th>
-                    <th class="px-4 py-3">Marca</th>
-                    <th class="px-4 py-3">Modelo</th>
-                    <th class="px-4 py-3">Serie</th>
-                    <th class="px-4 py-3">Usuario</th>
-                    <th class="px-4 py-3">Salida</th>
-                    <th class="px-4 py-3">Retorno</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3">Aprobado por</th>
-                    <th class="px-4 py-3 text-center">Acciones</th>
-                </tr>
-            </thead>
-
-            <tbody>
-
-                @forelse ($salidas as $salida)
-                    <tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700">
-
-                        <td class="px-4 py-3 font-medium text-gray-800 dark:text-white">
-                            {{ $salida->created_at->format('d/M/Y H:s') }}
-                        </td>
+        <ul class="divide-y divide-gray-100 transition-opacity"
+            wire:loading.class.delay="opacity-60" wire:target="search, estado, limpiarFiltros, gotoPage, nextPage, previousPage">
+            @forelse ($salidas as $salida)
+                @php [$label, $icono, $color] = SalidaEquipo::ESTADOS[$salida->estado] ?? [ucfirst($salida->estado), 'fa-circle', 'bg-gray-100 text-gray-600 ring-gray-200']; @endphp
+                <li wire:key="salida-{{ $salida->id }}">
+                    <a href="{{ route('admin.salidas.edit', $salida) }}"
+                        class="grid grid-cols-1 lg:grid-cols-12 gap-2 lg:gap-4 items-center px-4 lg:px-5 py-4 hover:bg-gray-50/80 transition group">
 
                         {{-- Equipo --}}
-                        <td class="px-4 py-3 font-medium text-gray-800 dark:text-white">
-                            {{ $salida->equipos->nombre ?? '-' }}
-                        </td>
+                        <div class="lg:col-span-4 flex items-center gap-3 min-w-0">
+                            <span class="w-9 h-9 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-laptop text-sm"></i></span>
+                            <span class="min-w-0">
+                                <span class="block text-sm font-medium text-gray-900 truncate">{{ $salida->equipo->nombre ?? 'Equipo eliminado' }}</span>
+                                <span class="block text-xs text-gray-500 truncate">
+                                    {{ collect([$salida->equipo?->marca, $salida->equipo?->modelo])->filter()->join(' · ') }}
+                                    @if ($salida->equipo?->serie)<span class="font-mono"> · {{ $salida->equipo->serie }}</span>@endif
+                                </span>
+                            </span>
+                        </div>
 
-                        <td class="px-4 py-3">{{ $salida->equipos->marca ?? '-' }}</td>
-                        <td class="px-4 py-3">{{ $salida->equipos->modelo ?? '-' }}</td>
-                        <td class="px-4 py-3">{{ $salida->equipos->serie ?? '-' }}</td>
-                        <td class="px-4 py-3 font-medium text-gray-800 dark:text-white">
-                            {{ $salida->user->name ?? '—' }}
-                        </td>
+                        {{-- Solicitante / fecha de solicitud --}}
+                        <div class="lg:col-span-2 min-w-0 text-xs">
+                            @if ($esRevisor)
+                                <span class="block text-sm text-gray-800 truncate">{{ $salida->user->name ?? '—' }}</span>
+                            @endif
+                            <span class="block text-gray-500" title="{{ $salida->created_at?->format('d/m/Y H:i') }}">
+                                <span class="lg:hidden">Solicitada </span>{{ $salida->created_at?->diffForHumans() }}
+                            </span>
+                        </div>
 
-                        {{-- Fechas --}}
-                        <td class="px-4 py-3">
-                            {{ \Carbon\Carbon::parse($salida->fecha_salida_solicitada)->format('d/m/Y') }}
-                        </td>
-
-                        <td class="px-4 py-3">
-                            {{ \Carbon\Carbon::parse($salida->fecha_retorno_estimada)->format('d/m/Y') }}
-                        </td>
+                        {{-- Periodo --}}
+                        <div class="lg:col-span-3 text-xs text-gray-600">
+                            <span class="inline-flex items-center gap-1.5">
+                                <i class="far fa-calendar text-gray-400"></i>
+                                {{ $salida->fecha_salida_solicitada?->format('d/m/Y') ?? '—' }}
+                                <i class="fas fa-arrow-right text-[9px] text-gray-300"></i>
+                                {{ $salida->fecha_retorno_estimada?->format('d/m/Y') ?? 'Sin definir' }}
+                            </span>
+                            @if ($salida->vencida)
+                                <span class="block mt-0.5 text-[11px] font-medium text-red-600"><i class="fas fa-triangle-exclamation"></i> Retorno vencido</span>
+                            @endif
+                        </div>
 
                         {{-- Estado --}}
-                        <td class="px-4 py-3">
-                            @switch($salida->estado)
-                                @case('pendiente')
-                                    <span class="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded">
-                                        Pendiente
-                                    </span>
-                                @break
+                        <div class="lg:col-span-2">
+                            <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-md ring-1 ring-inset {{ $color }}">
+                                <i class="fas {{ $icono }}"></i> {{ $label }}
+                            </span>
+                            @if ($salida->aprobador && $esRevisor)
+                                <span class="block mt-0.5 text-[11px] text-gray-400 truncate">por {{ $salida->aprobador->name }}</span>
+                            @endif
+                        </div>
 
-                                @case('aprobado')
-                                    <span class="bg-green-100 text-green-800 text-xs px-2 py-1 rounded">
-                                        Aprobado
-                                    </span>
-                                @break
-
-                                @case('rechazado')
-                                    <span class="bg-red-100 text-red-800 text-xs px-2 py-1 rounded">
-                                        Rechazado
-                                    </span>
-                                @break
-
-                                @case('cancelado')
-                                    <span class="bg-gray-200 text-gray-700 text-xs px-2 py-1 rounded">
-                                        Cancelado
-                                    </span>
-                                @break
-                            @endswitch
-                        </td>
-
-                        {{-- Aprobador --}}
-                        <td class="px-4 py-3">
-                            {{ $salida->aprobador->name ?? '—' }}
-                        </td>
-
-                        {{-- Acciones --}}
-                        <td class="px-4 py-3 text-center flex items-center gap-2">
-
-                            {{-- @if ($salida->estado === 'pendiente')
-                                <button wire:click="cancelar({{ $salida->id }})"
-                                    class="text-red-500 hover:underline text-sm">
-                                    Cancelar
-                                </button>
-                            @else
-                                <span class="text-gray-400 text-xs">—</span>
-                            @endif --}}
-
-
-                            {{-- Ver --}}
-                            <a href="{{ route('admin.salidas.edit', $salida) }}"
-                                class="p-2 rounded-lg bg-blue-100 text-blue-600 hover:bg-blue-200 transition"
-                                title="Ver detalle">
-                                <i class="fas fa-eye"></i>
-                            </a>
-
-                            {{-- Editar --}}
-                            {{-- <button class="p-2 rounded-lg bg-yellow-100 text-yellow-600 hover:bg-yellow-200 transition"
-                                title="Editar">
-                                <i class="fas fa-pen"></i>
-                            </button> --}}
-
-
-                        </td>
-
-                    </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center py-6 text-gray-500">
-                                No tienes solicitudes registradas
-                            </td>
-                        </tr>
-                    @endforelse
-
-                </tbody>
-
-            </table>
-
-        </div>
-
+                        <div class="hidden lg:flex lg:col-span-1 justify-end text-gray-300 group-hover:text-indigo-500 transition">
+                            <i class="fas fa-chevron-right text-xs"></i>
+                        </div>
+                    </a>
+                </li>
+            @empty
+                <li class="p-12 text-center">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mb-3"><i class="fas fa-right-from-bracket"></i></div>
+                    @if ($hayFiltros)
+                        <p class="text-sm font-semibold text-gray-900">Sin resultados</p>
+                        <button type="button" wire:click="limpiarFiltros" class="mt-2 text-sm text-indigo-600 hover:underline">Limpiar filtros</button>
+                    @else
+                        <p class="text-sm font-semibold text-gray-900">Aún no hay solicitudes</p>
+                        <a href="{{ route('admin.salidas.create') }}" class="mt-2 inline-block text-sm text-indigo-600 hover:underline">Crear la primera solicitud</a>
+                    @endif
+                </li>
+            @endforelse
+        </ul>
     </div>
+
+    @if ($salidas->hasPages())
+        <div>{{ $salidas->links() }}</div>
+    @endif
+</div>

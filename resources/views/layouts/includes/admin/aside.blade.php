@@ -28,7 +28,7 @@
                 [
                     'name' => 'Salida Equipos',
                     'url' => route('admin.salidas.index'),
-                    'active' => request()->routeIs('admin.salidas.index'),
+                    'active' => request()->routeIs('admin.salidas.*'),
                     'icon' => 'fas fa-right-from-bracket',
                     'can' => ['Acceso al Dashboard'],
                 ],
