@@ -3,217 +3,260 @@
 namespace App\Livewire;
 
 use App\Models\SolicitudDesvinculacion;
-use App\Models\SolicitudDesvinculacionEquipo;
-use clsTinyButStrong;
-use Livewire\Component;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Collection;
-use Livewire\WithFileUploads;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class EditarDesvinculacion extends Component
 {
-    use WithFileUploads;
+    use AuthorizesRequests, WithFileUploads;
 
-    public SolicitudDesvinculacion $solicitud;
-    public Collection $equiposAsignados;
+    private const MIN_FILAS_ACTA_DESCARGO = 5;
+    private const OBS_POR_DEFECTO = [
+        'entregado' => 'Entregado',
+        'faltante' => 'Faltante / No Devuelto',
+    ];
+
+    #[Locked]
+    public int $solicitudId;
+
+    /** equipo_id => 'entregado' | 'faltante' */
     public array $destinoEquipos = [];
+
+    /** equipo_id => observación */
     public array $observacionesEquipos = [];
+
     public string $observaciones = '';
     public $comprobante;
 
-    public const MIN_FILAS_ACTA_DESCARGO = 5;
-
-    public function mount($solicitudId)
+    public function mount(int $solicitudId): void
     {
-        $this->solicitud = SolicitudDesvinculacion::with([
-            'user.equipos',
-            'cuadrilla.equiposActivos',
-            'equiposDetalle'
-        ])->findOrFail($solicitudId);
-        $this->observaciones = $this->solicitud->observaciones ?? '';
-        $equiposCuadrilla = $this->solicitud->cuadrilla?->equiposActivos ?? collect();
-        $equiposUsuario   = $this->solicitud->user?->equipos ?? collect();
-        $this->equiposAsignados = $equiposCuadrilla
-            ->concat($equiposUsuario)
-            ->unique('id')
-            ->values();
+        $this->solicitudId = $solicitudId;
+        $this->authorize('gestionarSistemas', $this->solicitud);
 
-        foreach (($this->solicitud->equiposDetalle ?? []) as $eqDetalle) {
-            $this->destinoEquipos[$eqDetalle->equipo_id] = $eqDetalle->destino;
-            $this->observacionesEquipos[$eqDetalle->equipo_id] = $eqDetalle->observaciones;
+        $this->observaciones = (string) $this->solicitud->observaciones;
+
+        foreach ($this->solicitud->equiposDetalle as $detalle) {
+            $this->destinoEquipos[$detalle->equipo_id] = $detalle->destino;
+            $this->observacionesEquipos[$detalle->equipo_id] = $detalle->observaciones;
         }
     }
 
-    public function marcarTodosComo(string $estado): void
-    {
-        if (!in_array($estado, ['entregado', 'faltante'])) return;
+    /* ---------------- Datos ---------------- */
 
-        foreach ($this->equiposAsignados as $equipo) {
-            $this->destinoEquipos[$equipo->id] = $estado;
-        }
+    #[Computed]
+    public function solicitud(): SolicitudDesvinculacion
+    {
+        return SolicitudDesvinculacion::with([
+            'user:id,name,cedula',
+            'user.equipos:equipos.id,nombre,marca,modelo,serie',
+            'cuadrilla:id,cua_nombre',
+            'cuadrilla.equiposActivos:equipos.id,nombre,marca,modelo,serie',
+            'cuadrilla.usersActivos:users.id,name,cedula',
+            'equiposDetalle',
+        ])->findOrFail($this->solicitudId);
     }
 
-    public function getTodosEquiposMarcadosProperty(): bool
+    #[Computed]
+    public function equiposAsignados(): Collection
     {
-        if ($this->equiposAsignados->isEmpty()) return true;
-        return count($this->destinoEquipos) === $this->equiposAsignados->count();
+        return $this->solicitud->equiposPendientes();
     }
 
-    public function completarSinEquipos()
+    #[Computed]
+    public function clasificados(): int
     {
-        $this->solicitud->update([
-            'observaciones' => 'Colaborador no registra equipos asignados. Proceso completado.',
-            'etapa'         => 'completada Por Sistemas'
-        ]);
+        $ids = $this->equiposAsignados->pluck('id')->all();
 
-        $this->dispatch(
-            'swal',
-            title: '¡Proceso Completado!',
-            text: 'La solicitud ha sido marcada como completada sin equipos asignados.',
-            icon: 'success'
-        );
+        return collect($this->destinoEquipos)
+            ->only($ids)
+            ->filter(fn($d) => array_key_exists($d, SolicitudDesvinculacion::DESTINOS))
+            ->count();
     }
 
-    public function guardarDisposicion()
+    #[Computed]
+    public function todosEquiposMarcados(): bool
     {
-        if ($this->equiposAsignados->isNotEmpty()) {
-            SolicitudDesvinculacionEquipo::where('solicitud_desvinculacion_id', $this->solicitud->id)->delete();
-
-            foreach ($this->equiposAsignados as $equipo) {
-                $destinoKey = $this->destinoEquipos[$equipo->id] ?? 'faltante';
-
-                $observacionIngresada = trim($this->observacionesEquipos[$equipo->id] ?? '');
-
-                if (!empty($observacionIngresada)) {
-                    $observacionEquipo = $observacionIngresada;
-                } else {
-                    $observacionEquipo = ($destinoKey === 'entregado') ? 'Entregado' : 'Faltante / No Devuelto';
-                }
-
-                SolicitudDesvinculacionEquipo::create([
-                    'solicitud_desvinculacion_id' => $this->solicitud->id,
-                    'equipo_id'                  => $equipo->id,
-                    'destino'                    => $destinoKey,
-                    'observaciones'              => $observacionEquipo,
-                ]);
-            }
-        }
-
-        $this->solicitud->update([
-            'observaciones' => $this->observaciones,
-            'etapa'         => 'completado por Sistemas'
-        ]);
-
-        $this->dispatch('swal', title: '¡Guardado!', text: 'Disposición y observaciones registradas correctamente.', icon: 'success');
+        return $this->clasificados === $this->equiposAsignados->count();
     }
 
-    public function generarActa(string $tipoActa)
+    /* ---------------- Disposición ---------------- */
+
+    public function marcarTodosComo(string $destino): void
     {
-        require_once app_path('Libraries/tbs_class.php');
-        require_once app_path('Libraries/tbs_plugin_opentbs.php');
-
-        $templateName = $tipoActa === 'descargo'
-            ? 'descargo_cuadrilla_equipo.docx'
-            : 'liberacion_cuadrilla_equipo.docx';
-
-        $templatePath = public_path('templates/' . $templateName);
-
-        if (!file_exists($templatePath)) {
-            $this->dispatch('error', message: "Plantilla {$templateName} no encontrada.");
+        if (!array_key_exists($destino, SolicitudDesvinculacion::DESTINOS)) {
             return;
         }
 
-        $cuadrilla = $this->solicitud->cuadrilla;
-
-        $colaboradores = $cuadrilla ? $cuadrilla->users->take(2)->values() : collect();
-        $nombres = $colaboradores->pluck('name')->toArray();
-        $cedulas = $colaboradores->pluck('cedula')->toArray();
-
-        $nombreColaborador1 = $nombres[0] ?? ($this->solicitud->user->name ?? 'N/A');
-        $cedulaColaborador1 = $cedulas[0] ?? ($this->solicitud->user->cedula ?? 'N/A');
-        $nombreCuadrilla    = $cuadrilla->cua_nombre ?? $this->solicitud->user->name ?? 'N/A';
-
-        $equipos = [];
-
         foreach ($this->equiposAsignados as $equipo) {
-            $observacionEquipo = $this->observacionesEquipos[$equipo->id]
-                ?? ($this->observaciones ?: 'Sin observaciones');
+            $this->destinoEquipos[$equipo->id] = $destino;
+        }
+    }
 
-            $equipos[] = [
-                'descripcion' => $equipo->nombre ?? $equipo->descripcion ?? 'N/A',
-                'marca'       => $equipo->marca ?? 'N/A',
-                'modelo'      => $equipo->modelo ?? 'N/A',
-                'serie'       => $equipo->codigo ?? $equipo->serie ?? 'N/A',
-                'notas'       => $observacionEquipo,
-            ];
+    public function guardarDisposicion(): void
+    {
+        $this->authorize('gestionarSistemas', $this->solicitud);
+
+        $this->validate([
+            'destinoEquipos.*' => ['required', 'in:' . implode(',', array_keys(SolicitudDesvinculacion::DESTINOS))],
+            'observacionesEquipos.*' => ['nullable', 'string', 'max:500'],
+            'observaciones' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'destinoEquipos.*.in' => 'Destino no válido.',
+            'observacionesEquipos.*.max' => 'Máximo :max caracteres.',
+        ]);
+
+        if (!$this->todosEquiposMarcados) {
+            $this->notificar('warning', 'Faltan equipos por clasificar', 'Indica el destino de cada equipo antes de guardar.');
+            return;
         }
 
-        $minFilas = defined('self::MIN_FILAS_ACTA_DESCARGO') ? self::MIN_FILAS_ACTA_DESCARGO : 5;
-        while (count($equipos) < $minFilas) {
-            $equipos[] = [
-                'descripcion' => 'N/A',
-                'marca'       => 'N/A',
-                'modelo'      => 'N/A',
-                'serie'       => 'N/A',
-                'notas'       => 'N/A',
-            ];
+        DB::transaction(function () {
+            $solicitud = $this->solicitud;
+            $solicitud->equiposDetalle()->delete();
+
+            $filas = $this->equiposAsignados->map(function ($equipo) use ($solicitud) {
+                $destino = $this->destinoEquipos[$equipo->id];
+                $obs = trim((string) ($this->observacionesEquipos[$equipo->id] ?? ''));
+
+                return [
+                    'solicitud_desvinculacion_id' => $solicitud->id,
+                    'equipo_id' => $equipo->id,
+                    'destino' => $destino,
+                    'observaciones' => $obs !== '' ? $obs : self::OBS_POR_DEFECTO[$destino],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            })->all();
+
+            if ($filas) {
+                $solicitud->equiposDetalle()->insert($filas);
+            }
+
+            $solicitud->update([
+                'observaciones' => trim($this->observaciones) ?: null,
+                'etapa' => SolicitudDesvinculacion::ETAPA_COMPLETADO,
+            ]);
+        });
+
+        unset($this->solicitud, $this->equiposAsignados);
+        $this->notificar('success', 'Disposición guardada', 'La solicitud quedó completada por Sistemas.');
+    }
+
+    public function completarSinEquipos(): void
+    {
+        $this->authorize('gestionarSistemas', $this->solicitud);
+
+        // Conserva las observaciones de quien creó la solicitud
+        $nota = 'Colaborador no registra equipos asignados. Proceso completado.';
+        $actual = trim($this->observaciones);
+
+        $this->solicitud->update([
+            'observaciones' => $actual === '' ? $nota : (str_contains($actual, $nota) ? $actual : $actual . "\n" . $nota),
+            'etapa' => SolicitudDesvinculacion::ETAPA_COMPLETADO,
+        ]);
+
+        $this->observaciones = (string) $this->solicitud->observaciones;
+        unset($this->solicitud);
+        $this->notificar('success', 'Proceso completado', 'La solicitud se cerró sin equipos asignados.');
+    }
+
+    /* ---------------- Acta de descargo ---------------- */
+
+    public function generarActaDescargo()
+    {
+        $this->authorize('gestionarSistemas', $this->solicitud);
+
+        $plantilla = public_path('templates/descargo_cuadrilla_equipo.docx');
+        if (!File::exists($plantilla)) {
+            $this->notificar('error', 'Plantilla no encontrada', 'Falta public/templates/descargo_cuadrilla_equipo.docx');
+            return;
         }
+
+        $solicitud = $this->solicitud;
+        $colaboradores = ($solicitud->cuadrilla?->usersActivos ?? collect())->take(2)->values();
+        $nombreCuadrilla = $solicitud->cuadrilla->cua_nombre ?? $solicitud->user->name ?? 'N/A';
+
+        $equipos = $this->equiposAsignados->map(fn($e) => [
+            'descripcion' => $e->nombre ?? 'N/A',
+            'marca' => $e->marca ?? 'N/A',
+            'modelo' => $e->modelo ?? 'N/A',
+            'serie' => $e->serie ?? 'N/A',
+            'notas' => trim((string) ($this->observacionesEquipos[$e->id] ?? '')) ?: ($this->observaciones ?: 'Sin observaciones'),
+        ])->all();
+        $equipos = array_pad($equipos, self::MIN_FILAS_ACTA_DESCARGO, array_fill_keys(['descripcion', 'marca', 'modelo', 'serie', 'notas'], 'N/A'));
+
+        require_once app_path('Libraries/tbs_class.php');
+        require_once app_path('Libraries/tbs_plugin_opentbs.php');
 
         $TBS = new \clsTinyButStrong();
         $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
-        $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
+        $TBS->LoadTemplate($plantilla, OPENTBS_ALREADY_UTF8);
 
         $TBS->MergeField('fecha', now()->format('d/m/Y'));
-        $TBS->MergeField('cuadrilla.colaborador1', $nombreColaborador1);
-        $TBS->MergeField('cuadrilla.colaborador2', $nombres[1] ?? 'N/A');
-        $TBS->MergeField('cuadrilla.cedula1', $cedulaColaborador1);
-        $TBS->MergeField('cuadrilla.cedula2', $cedulas[1] ?? 'N/A');
+        $TBS->MergeField('cuadrilla.colaborador1', $colaboradores[0]->name ?? $solicitud->user->name ?? 'N/A');
+        $TBS->MergeField('cuadrilla.colaborador2', $colaboradores[1]->name ?? 'N/A');
+        $TBS->MergeField('cuadrilla.cedula1', $colaboradores[0]->cedula ?? $solicitud->user->cedula ?? 'N/A');
+        $TBS->MergeField('cuadrilla.cedula2', $colaboradores[1]->cedula ?? 'N/A');
         $TBS->MergeField('cuadrilla.nombre', $nombreCuadrilla);
         $TBS->MergeField('usu.nombre', $nombreCuadrilla);
 
-        foreach ($equipos as $index => $equipo) {
-            $TBS->MergeField("equipos.descripcion_$index", $equipo['descripcion']);
-            $TBS->MergeField("equipos.marca_$index", $equipo['marca']);
-            $TBS->MergeField("equipos.modelo_$index", $equipo['modelo']);
-            $TBS->MergeField("equipos.serie_$index", $equipo['serie']);
-            $TBS->MergeField("equipos.notas_$index", $equipo['notas']);
+        foreach ($equipos as $i => $fila) {
+            foreach ($fila as $campo => $valor) {
+                $TBS->MergeField("equipos.{$campo}_$i", $valor);
+            }
         }
 
-        $folderPath = public_path('actas/entrega_equiposUsuarios');
-        if (!file_exists($folderPath)) {
-            mkdir($folderPath, 0755, true);
-        }
+        File::ensureDirectoryExists(storage_path('app/tmp'));
+        $ruta = storage_path('app/tmp/acta_descargo_' . Str::slug($nombreCuadrilla, '_') . '_' . now()->format('Ymd_His') . '.docx');
+        $TBS->Show(OPENTBS_FILE, $ruta);
 
-        $cleanName = str_replace(' ', '_', strtolower($nombreCuadrilla));
-        $prefijo   = $tipoActa === 'descargo' ? 'acta_descargo_' : 'acta_liberacion_';
-        $fileName  = $prefijo . $cleanName . '_' . now()->format('Ymd_His') . '.docx';
-        $savePath  = $folderPath . '/' . $fileName;
-        $TBS->Show(OPENTBS_FILE, $savePath);
-
-        return response()->download($savePath)->deleteFileAfterSend();
+        return response()->download($ruta)->deleteFileAfterSend();
     }
 
-    public function guardarComprobante()
+    /* ---------------- Comprobante ---------------- */
+
+    public function guardarComprobante(): void
     {
+        $this->authorize('gestionarSistemas', $this->solicitud);
+
         $this->validate([
-            'comprobante' => 'required|image|mimes:jpg,jpeg,png,webp|max:4096',
+            'comprobante' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
         ], [
-            'comprobante.required' => 'Debes seleccionar una imagen para subir.',
-            'comprobante.image'    => 'El archivo debe ser una imagen válida.',
-            'comprobante.max'      => 'La imagen no debe pesar más de 4MB.',
+            'comprobante.required' => 'Selecciona el archivo del acta firmada.',
+            'comprobante.mimes' => 'Formato no permitido (imagen o PDF).',
+            'comprobante.max' => 'El archivo no debe pesar más de 8 MB.',
         ]);
 
-        if ($this->solicitud->comprobante && Storage::disk('public')->exists($this->solicitud->comprobante)) {
-            Storage::disk('public')->delete($this->solicitud->comprobante);
+        $anterior = $this->solicitud->comprobante;
+        $ruta = $this->comprobante->store('comprobantes_desvinculacion', 'public');
+        $this->solicitud->update(['comprobante' => $ruta]);
+
+        if ($anterior && $anterior !== $ruta) {
+            Storage::disk('public')->delete($anterior);
         }
 
-        $path = $this->comprobante->store('comprobantes_desvinculacion', 'public');
-        $this->solicitud->update([
-            'comprobante' => $path
-        ]);
-
         $this->reset('comprobante');
-        session()->flash('success', 'El comprobante firmado se ha subido correctamente.');
+        unset($this->solicitud);
+        $this->notificar('success', 'Comprobante guardado');
+    }
+
+    private function notificar(string $icono, string $titulo, string $texto = ''): void
+    {
+        $payload = ['icon' => $icono, 'title' => $titulo, 'text' => $texto];
+
+        if ($icono === 'success') {
+            $payload += ['toast' => true, 'position' => 'top-end', 'timer' => 3000, 'showConfirmButton' => false];
+        }
+
+        $this->dispatch('swal', $payload);
     }
 
     public function render()

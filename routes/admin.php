@@ -245,8 +245,6 @@ Route::resource('revisiones', RevisionesVehiculares::class)
 
 Route::resource('tecnicos', GestionInventarioController::class)->names('admin.tecnicos');
 
-Route::patch('/desvinculaciones/{id}/talento-humano', [DesvinculacionController::class, 'updateTalentoHumano'])
-    ->name('admin.desvinculacion.update-talento-humano');
 
 
 Route::get('desvinculacion/{desvinculacion}/acta-liberacion', [DesvinculacionController::class, 'generarActaLiberacion'])
@@ -257,6 +255,7 @@ Route::get('/desvinculaciones/{solicitud}/bodega', DesvinculacionBodega::class)
     ->name('admin.desvinculacion.bodega');
 
 Route::resource('desvinculacion', DesvinculacionController::class)
+    ->only(['index', 'create', 'show', 'edit'])
     ->names('admin.desvinculacion');
 
 

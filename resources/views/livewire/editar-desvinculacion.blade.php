@@ -1,258 +1,255 @@
-<div class="max-w-5xl mx-auto mt-8 space-y-6">
+@php
+    use App\Models\SolicitudDesvinculacion as SD;
 
-    <!-- Header / Info del Colaborador -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 font-bold text-lg shrink-0">
-                <i class="fas fa-user"></i>
-            </div>
-            <div>
-                <div class="flex items-center gap-2">
-                    <h2 class="text-lg font-semibold text-slate-900">{{ $solicitud->user->name ?? 'N/A' }}</h2>
-                    <span class="text-xs bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full font-medium">
-                        C.I.: {{ $solicitud->user->cedula ?? 'N/A' }}
+    $s = $this->solicitud;
+    $equipos = $this->equiposAsignados;
+    $total = $equipos->count();
+    $clasificados = $this->clasificados;
+    [$etapaLabel, $etapaIcono, $etapaColor] = $s->etapa_info;
+    $esPdf = $s->comprobante && str_ends_with(strtolower($s->comprobante), '.pdf');
+@endphp
+
+<div class="max-w-5xl mx-auto space-y-5 pb-24">
+
+    {{-- Encabezado --}}
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div class="flex items-start gap-4 min-w-0">
+            <span class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-bold shrink-0">{{ SD::iniciales($s->user->name ?? null) }}</span>
+            <div class="min-w-0">
+                <h1 class="text-2xl font-bold text-gray-900 flex items-center gap-2 flex-wrap">
+                    {{ $s->user->name ?? 'Colaborador eliminado' }}
+                    <span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md ring-1 ring-inset {{ $etapaColor }}">
+                        <i class="fas {{ $etapaIcono }}"></i> {{ $etapaLabel }}
                     </span>
-                    @if ($solicitud->etapa === 'completado')
-                        <span class="text-xs bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-semibold">
-                            <i class="fas fa-check-circle mr-1"></i> Completado
-                        </span>
-                    @endif
-                </div>
-                <p class="text-xs text-slate-500 mt-0.5">
-                    @if($solicitud->cuadrilla)
-                        Cuadrilla: <span class="font-medium text-slate-700">{{ $solicitud->cuadrilla->cua_nombre ?? 'Cuadrilla #' . $solicitud->cuadrilla->id }}</span>
-                    @else
-                        Asignación: <span class="font-medium text-slate-700 bg-slate-100 text-slate-600 px-2 py-0.5 rounded">Usuario Administrativo</span>
-                    @endif
+                </h1>
+                <p class="text-sm text-gray-500">
+                    <span class="font-mono">{{ $s->user->cedula ?? '—' }}</span> ·
+                    {{ $s->cuadrilla ? 'Cuadrilla ' . $s->cuadrilla->cua_nombre : 'Usuario administrativo' }} ·
+                    Solicitud #{{ $s->id }}
                 </p>
             </div>
         </div>
-
-        <a href="{{ route('admin.desvinculacion.index') }}"
-            class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl transition">
-            <i class="fas fa-arrow-left text-slate-400"></i>
-            <span>Volver al listado</span>
-        </a>
+        @can('view', $s)
+            <a href="{{ route('admin.desvinculacion.show', $s) }}"
+                class="inline-flex items-center gap-1.5 self-start px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition">
+                <i class="fas fa-eye text-xs"></i> Ver detalle
+            </a>
+        @endcan
     </div>
 
-    <!-- Resumen de Talento Humano -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-        <div class="flex items-center gap-2 text-slate-800">
-            <i class="fas fa-id-card text-slate-400"></i>
-            <h3 class="text-sm font-semibold">Estado entregado por Talento Humano</h3>
-        </div>
-        <div class="flex flex-wrap gap-3">
-            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium {{ $solicitud->devolver_credencial ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                <i class="fas {{ $solicitud->devolver_credencial ? 'fa-check-circle text-emerald-500' : 'fa-times-circle text-slate-400' }}"></i>
-                <span>Credencial: {{ $solicitud->devolver_credencial ? 'Entregada' : 'No entregada' }}</span>
-            </div>
-            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium {{ $solicitud->devolver_uniforme ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200' }}">
-                <i class="fas {{ $solicitud->devolver_uniforme ? 'fa-check-circle text-emerald-500' : 'fa-times-circle text-slate-400' }}"></i>
-                <span>Uniformes: {{ $solicitud->devolver_uniforme ? 'Entregados' : 'No entregados' }}</span>
-            </div>
-        </div>
+    {{-- Contexto de Talento Humano --}}
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-gray-500 font-medium">Talento Humano:</span>
+        @foreach (['devolver_credencial' => 'Credencial', 'devolver_uniforme' => 'Uniformes'] as $campo => $label)
+            <span @class([
+                'inline-flex items-center gap-1 font-medium px-2 py-1 rounded-md ring-1 ring-inset',
+                'bg-emerald-50 text-emerald-700 ring-emerald-200' => $s->{$campo},
+                'bg-gray-50 text-gray-500 ring-gray-200' => !$s->{$campo},
+            ])>
+                <i class="fas {{ $s->{$campo} ? 'fa-circle-check' : 'fa-clock' }}"></i>
+                {{ $label }} {{ $s->{$campo} ? 'entregado(s)' : 'pendiente' }}
+            </span>
+        @endforeach
     </div>
 
-    <!-- Sección Equipos y Disposición -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+    {{-- Equipos --}}
+    <section class="bg-white rounded-xl border border-gray-100 shadow-sm">
+        <header class="px-5 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-                <h3 class="text-base font-semibold text-slate-900 flex items-center gap-2">
-                    <i class="fas fa-laptop-code text-blue-600"></i>
-                    Disposición de Equipos (Sistemas)
-                </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Indica el destino final de cada activo y agrega observaciones si aplican sanciones o descuentos.</p>
+                <h2 class="text-sm font-semibold text-gray-900">Disposición de equipos</h2>
+                <p class="text-xs text-gray-500">Indica si cada equipo vuelve a bodega o no se devuelve. Añade una nota si hay daños o cobros.</p>
             </div>
-
-            @if ($equiposAsignados->count())
-                <div class="flex items-center gap-2 text-xs self-end sm:self-center">
-                    <span class="text-slate-400 font-medium">Lote:</span>
+            @if ($total)
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs text-gray-400">Marcar todos:</span>
                     <button type="button" wire:click="marcarTodosComo('entregado')"
-                        class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-medium rounded-lg transition">
-                        A Bodega (Todos)
+                        class="px-2.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition">
+                        <i class="fas fa-circle-check text-[10px]"></i> Devueltos
                     </button>
                     <button type="button" wire:click="marcarTodosComo('faltante')"
-                        class="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-medium rounded-lg transition">
-                        No Devuelve (Todos)
+                        class="px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition">
+                        <i class="fas fa-circle-exclamation text-[10px]"></i> No devueltos
                     </button>
                 </div>
             @endif
-        </div>
+        </header>
 
-        @if ($equiposAsignados->count())
-            <div class="space-y-3">
-                @foreach ($equiposAsignados as $equipo)
-                    @php
-                        $estadoActual = $destinoEquipos[$equipo->id] ?? null;
-                    @endphp
+        @if ($total)
+            {{-- Progreso --}}
+            <div class="px-5 pt-4">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="text-gray-500">Clasificados</span>
+                    <span class="font-semibold tabular-nums {{ $clasificados === $total ? 'text-emerald-600' : 'text-gray-700' }}">{{ $clasificados }} / {{ $total }}</span>
+                </div>
+                <div class="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                    <div class="h-full rounded-full transition-all {{ $clasificados === $total ? 'bg-emerald-500' : 'bg-indigo-500' }}"
+                        style="width: {{ $total ? round($clasificados / $total * 100) : 0 }}%"></div>
+                </div>
+            </div>
 
-                    <div class="p-4 rounded-xl border transition-all {{ $estadoActual == null ? 'bg-amber-50/40 border-amber-200' : 'bg-slate-50/50 border-slate-200 hover:border-slate-300' }}">
-                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                            
-                            <!-- Info Equipo -->
-                            <div class="md:col-span-6 space-y-1">
-                                <p class="text-sm font-semibold text-slate-800">{{ $equipo->nombre ?? $equipo->descripcion }}</p>
-                                <p class="text-xs text-slate-500 flex items-center gap-1">
-                                    <span>Serie / Cód:</span>
-                                    <code class="font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[11px]">{{ $equipo->codigo ?? ($equipo->serie ?? 'N/A') }}</code>
-                                </p>
+            <ul class="p-5 space-y-3">
+                @foreach ($equipos as $equipo)
+                    @php $destino = $destinoEquipos[$equipo->id] ?? null; @endphp
+                    <li wire:key="disp-{{ $equipo->id }}" @class([
+                        'rounded-xl border p-4 transition',
+                        'border-amber-200 bg-amber-50/30' => !$destino,
+                        'border-emerald-200 bg-emerald-50/20' => $destino === 'entregado',
+                        'border-rose-200 bg-rose-50/20' => $destino === 'faltante',
+                    ])>
+                        <div class="flex flex-col md:flex-row md:items-center gap-3">
+                            <div class="flex items-center gap-3 min-w-0 flex-1">
+                                <span class="w-9 h-9 rounded-lg bg-white border border-gray-200 text-slate-500 flex items-center justify-center shrink-0"><i class="fas fa-laptop text-sm"></i></span>
+                                <div class="min-w-0">
+                                    <p class="text-sm font-medium text-gray-900 truncate">{{ $equipo->nombre }} <span class="text-gray-400 font-normal">{{ collect([$equipo->marca, $equipo->modelo])->filter()->join(' ') }}</span></p>
+                                    <p class="text-xs font-mono text-gray-500">{{ $equipo->serie ?: 'Sin serie' }}</p>
+                                </div>
                             </div>
-
-                            <!-- Selector Radio -->
-                            <div class="md:col-span-6 grid grid-cols-2 gap-2">
-                                <label class="flex items-center justify-center gap-2 p-2 rounded-lg border text-xs font-medium cursor-pointer transition select-none {{ $estadoActual === 'entregado' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100' }}">
-                                    <input type="radio" name="destino_{{ $equipo->id }}" value="entregado"
-                                        wire:model.live="destinoEquipos.{{ $equipo->id }}" class="sr-only" />
-                                    <i class="fas fa-check-circle text-xs"></i>
-                                    <span>A Bodega</span>
-                                </label>
-
-                                <label class="flex items-center justify-center gap-2 p-2 rounded-lg border text-xs font-medium cursor-pointer transition select-none {{ $estadoActual === 'faltante' ? 'bg-rose-600 text-white border-rose-600 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100' }}">
-                                    <input type="radio" name="destino_{{ $equipo->id }}" value="faltante"
-                                        wire:model.live="destinoEquipos.{{ $equipo->id }}" class="sr-only" />
-                                    <i class="fas fa-exclamation-circle text-xs"></i>
-                                    <span>No Devuelve</span>
-                                </label>
-                            </div>
-
-                            <!-- Campo Observación -->
-                            <div class="md:col-span-12">
-                                <input type="text" wire:model.live="observacionesEquipos.{{ $equipo->id }}"
-                                    placeholder="Observación opcional (ej: Pantalla rota, cobro por pérdida...)"
-                                    class="w-full text-xs border border-slate-200 rounded-lg p-2.5 bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-slate-700 placeholder-slate-400 transition" />
+                            <div class="grid grid-cols-2 gap-2 md:w-72 shrink-0" role="radiogroup" aria-label="Destino de {{ $equipo->nombre }}">
+                                @foreach (SD::DESTINOS as $clave => [$label, $icono])
+                                    @php $activo = $destino === $clave; @endphp
+                                    <label @class([
+                                        'flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-xs font-medium cursor-pointer select-none transition',
+                                        'bg-emerald-600 text-white border-emerald-600 shadow-sm' => $activo && $clave === 'entregado',
+                                        'bg-rose-600 text-white border-rose-600 shadow-sm' => $activo && $clave === 'faltante',
+                                        'bg-white text-gray-700 border-gray-200 hover:bg-gray-50' => !$activo,
+                                    ])>
+                                        <input type="radio" value="{{ $clave }}" wire:model.live="destinoEquipos.{{ $equipo->id }}" class="sr-only">
+                                        <i class="fas {{ $icono }} text-[11px]"></i> {{ $clave === 'entregado' ? 'Devuelto' : 'No devuelve' }}
+                                    </label>
+                                @endforeach
                             </div>
                         </div>
-                    </div>
+                        <input type="text" wire:model.blur="observacionesEquipos.{{ $equipo->id }}" maxlength="500"
+                            placeholder="Nota opcional (ej.: pantalla rota, cobro por pérdida…)"
+                            class="mt-3 w-full text-xs bg-white border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                        @error('observacionesEquipos.' . $equipo->id)
+                            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                    </li>
                 @endforeach
-            </div>
+            </ul>
         @else
-            <!-- Tarjeta informativa cuando no hay equipos asignados -->
-            <div class="p-8 text-center border border-emerald-200 rounded-2xl bg-emerald-50/40 text-slate-700 text-sm space-y-3">
-                <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-xl">
-                    <i class="fas fa-check-double"></i>
-                </div>
-                <div>
-                    <h4 class="font-semibold text-slate-900">Sin activos ni herramientas asignadas</h4>
-                    <p class="text-xs text-slate-500 mt-1">El colaborador no tiene equipos pendientes por devolver. Puedes proceder a completar el trámite directamente.</p>
-                </div>
+            <div class="p-10 text-center">
+                <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center mb-3"><i class="fas fa-check-double"></i></div>
+                <p class="text-sm font-semibold text-gray-900">Sin equipos asignados</p>
+                <p class="text-xs text-gray-500 mt-1">El colaborador y su cuadrilla no tienen equipos pendientes. Puedes completar la revisión directamente.</p>
             </div>
         @endif
-    </div>
+    </section>
 
-    <!-- Comprobante / Acta Firmada -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+    {{-- Observaciones generales --}}
+    <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+        <label for="obs-generales" class="block text-sm font-semibold text-gray-900 mb-1">Observaciones generales</label>
+        <p class="text-xs text-gray-500 mb-2">Incluye las notas registradas al crear la solicitud.</p>
+        <textarea id="obs-generales" wire:model.blur="observaciones" rows="3" maxlength="2000"
+            class="w-full text-sm border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"></textarea>
+        @error('observaciones')
+            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+        @enderror
+    </section>
+
+    {{-- Acta firmada --}}
+    <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4" x-data="{ arrastrando: false }">
         <div>
-            <h3 class="text-base font-semibold text-slate-900 flex items-center gap-2">
-                <i class="fas fa-file-upload text-blue-600"></i>
-                Comprobante / Acta Firmada
-            </h3>
-            <p class="text-xs text-slate-500 mt-0.5">Sube el soporte físico firmado por el trabajador.</p>
+            <h2 class="text-sm font-semibold text-gray-900">Acta firmada</h2>
+            <p class="text-xs text-gray-500">Sube la foto o el PDF del acta firmada por el colaborador.</p>
         </div>
 
-        <div class="bg-slate-50/50 border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center hover:border-blue-400 transition">
-            <input type="file" wire:model="comprobante" id="comprobanteInput" class="hidden" accept="image/*">
-
-            <label for="comprobanteInput" class="cursor-pointer flex flex-col items-center justify-center space-y-2">
-                <div class="w-10 h-10 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center text-lg">
-                    <i class="fas fa-cloud-upload-alt"></i>
+        @if ($s->comprobante)
+            <div class="flex items-center gap-3 p-3 rounded-lg bg-emerald-50/60 border border-emerald-200">
+                <i class="fas {{ $esPdf ? 'fa-file-pdf' : 'fa-file-image' }} text-emerald-600 text-lg"></i>
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-emerald-900">Acta cargada</p>
+                    <a href="{{ asset('storage/' . $s->comprobante) }}" target="_blank" rel="noopener" class="text-xs text-indigo-600 hover:underline">Ver documento</a>
                 </div>
-                <span class="text-sm font-semibold text-slate-700">Seleccionar imagen del acta</span>
-                <span class="text-xs text-slate-400">JPG, PNG, WEBP (Máx. 4MB)</span>
-            </label>
+                <span class="text-[11px] text-gray-500">Subir otro archivo lo reemplaza</span>
+            </div>
+        @endif
 
-            <div wire:loading wire:target="comprobante" class="mt-3 text-xs text-blue-600 font-medium">
-                <i class="fas fa-spinner fa-spin mr-1"></i> Cargando archivo...
+        <label x-on:dragover.prevent="arrastrando = true" x-on:dragleave.prevent="arrastrando = false" x-on:drop="arrastrando = false"
+            x-bind:class="arrastrando ? 'border-indigo-400 bg-indigo-50' : 'border-gray-300 bg-gray-50 hover:bg-gray-100'"
+            class="relative flex flex-col items-center justify-center gap-1.5 px-4 py-7 border-2 border-dashed rounded-xl cursor-pointer transition text-center">
+            <i class="fas fa-cloud-arrow-up text-2xl text-gray-400"></i>
+            <span class="text-sm text-gray-700">Arrastra el archivo o <b class="text-indigo-600">selecciónalo</b></span>
+            <span class="text-xs text-gray-400">JPG, PNG, WEBP o PDF · máx. 8 MB</span>
+            <input type="file" wire:model="comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" class="absolute inset-0 opacity-0 cursor-pointer">
+        </label>
+
+        <div wire:loading wire:target="comprobante" class="text-xs text-indigo-600"><i class="fas fa-circle-notch fa-spin"></i> Cargando archivo…</div>
+        @error('comprobante')
+            <p class="text-xs text-red-600"><i class="fas fa-circle-exclamation"></i> {{ $message }}</p>
+        @enderror
+
+        @if ($comprobante && !$errors->has('comprobante'))
+            <div class="flex items-center gap-3 p-3 rounded-lg border border-gray-200">
+                @if (str_starts_with((string) $comprobante->getMimeType(), 'image/'))
+                    <img src="{{ $comprobante->temporaryUrl() }}" alt="" class="w-12 h-12 object-cover rounded-md border">
+                @else
+                    <span class="w-12 h-12 rounded-md bg-red-50 text-red-500 flex items-center justify-center"><i class="fas fa-file-pdf text-lg"></i></span>
+                @endif
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-gray-800 truncate">{{ $comprobante->getClientOriginalName() }}</p>
+                    <p class="text-xs text-gray-500">Listo para guardar</p>
+                </div>
+                <button type="button" wire:click="$set('comprobante', null)" class="text-xs text-gray-500 hover:text-red-600 px-2">Quitar</button>
+                <button type="button" wire:click="guardarComprobante" wire:loading.attr="disabled" wire:target="guardarComprobante"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50">
+                    <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="guardarComprobante"></i> Guardar
+                </button>
+            </div>
+        @endif
+    </section>
+
+    {{-- Barra de acciones fija --}}
+    <div class="fixed bottom-0 inset-x-0 z-20 sm:left-64 bg-white/95 backdrop-blur border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="text-xs">
+                @if (!$total)
+                    <span class="text-emerald-700"><i class="fas fa-circle-check"></i> Sin equipos que clasificar.</span>
+                @elseif ($clasificados < $total)
+                    <span class="text-amber-700"><i class="fas fa-triangle-exclamation"></i> Faltan {{ $total - $clasificados }} equipo(s) por clasificar.</span>
+                @else
+                    <span class="text-emerald-700"><i class="fas fa-circle-check"></i> Todos los equipos están clasificados.</span>
+                @endif
             </div>
 
-            @if ($comprobante)
-                <div class="mt-4 p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-4 max-w-md mx-auto shadow-sm">
-                    <div class="flex items-center gap-3 overflow-hidden">
-                        <img src="{{ $comprobante->temporaryUrl() }}" class="w-10 h-10 object-cover rounded-lg border">
-                        <div class="text-left truncate">
-                            <p class="text-xs font-semibold text-slate-800 truncate">{{ $comprobante->getClientOriginalName() }}</p>
-                            <p class="text-[10px] text-emerald-600 font-medium">Listo para guardar</p>
-                        </div>
-                    </div>
-                    <button type="button" wire:click="guardarComprobante"
-                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 shrink-0">
-                        <i class="fas fa-save"></i> Guardar
+            <div class="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
+                @if ($total)
+                    <button type="button" wire:click="generarActaDescargo" wire:loading.attr="disabled" wire:target="generarActaDescargo"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg disabled:opacity-50">
+                        <i class="fas fa-file-word text-blue-600" wire:loading.remove wire:target="generarActaDescargo"></i>
+                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="generarActaDescargo"></i>
+                        Acta de descargo
                     </button>
-                </div>
-            @endif
+                @endif
 
-            @error('comprobante')
-                <p class="mt-2 text-xs text-rose-600 font-medium"><i class="fas fa-exclamation-circle"></i> {{ $message }}</p>
-            @enderror
-        </div>
+                @php $actaLista = $s->equiposDetalle->isNotEmpty() || !$total; @endphp
+                <a href="{{ route('admin.desvinculacion.acta-liberacion', $s) }}"
+                    @class([
+                        'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition',
+                        'text-gray-700 bg-white border-gray-200 hover:bg-gray-50' => $actaLista,
+                        'text-gray-400 bg-gray-50 border-gray-100 pointer-events-none' => !$actaLista,
+                    ])
+                    @if (!$actaLista) aria-disabled="true" title="Guarda la disposición primero" @endif>
+                    <i class="fas fa-file-word text-indigo-600"></i> Acta de liberación
+                </a>
 
-        @if ($solicitud->comprobante)
-            <div class="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <i class="fas fa-file-image text-emerald-600 text-xl"></i>
-                    <div>
-                        <p class="text-xs font-semibold text-emerald-950">Comprobante guardado previamente</p>
-                        <a href="{{ asset('storage/' . $solicitud->comprobante) }}" target="_blank"
-                            class="text-xs text-blue-600 hover:underline inline-flex items-center gap-1 mt-0.5">
-                            <i class="fas fa-external-link-alt"></i> Ver documento cargado
-                        </a>
-                    </div>
-                </div>
-                <span class="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                    Cargado
-                </span>
+                @if ($total)
+                    <button type="button" wire:click="guardarDisposicion" wire:loading.attr="disabled" wire:target="guardarDisposicion"
+                        @disabled($clasificados < $total)
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fas fa-floppy-disk" wire:loading.remove wire:target="guardarDisposicion"></i>
+                        <i class="fas fa-circle-notch fa-spin" wire:loading wire:target="guardarDisposicion"></i>
+                        Guardar y completar
+                    </button>
+                @elseif (!$s->completada)
+                    <button type="button" wire:click="completarSinEquipos" wire:loading.attr="disabled"
+                        wire:confirm="¿Completar la revisión de Sistemas sin equipos?"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm disabled:opacity-50">
+                        <i class="fas fa-check-double"></i> Completar sin equipos
+                    </button>
+                @endif
             </div>
-        @endif
-    </div>
-
-    <!-- Barra de Acciones Final (Sticky Bottom Bar) -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-md p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div>
-            @if ($equiposAsignados->isEmpty())
-                <span class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5">
-                    <i class="fas fa-check-circle text-emerald-500"></i> No posee equipos asignados.
-                </span>
-            @elseif (!$this->todosEquiposMarcados)
-                <span class="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5">
-                    <i class="fas fa-exclamation-triangle text-amber-500"></i> Faltan equipos por clasificar.
-                </span>
-            @else
-                <span class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5">
-                    <i class="fas fa-check-circle text-emerald-500"></i> Todos los equipos han sido validados.
-                </span>
-            @endif
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
-            <!-- Solo se habilita si existen equipos -->
-            @if ($equiposAsignados->isNotEmpty())
-                <button type="button" wire:click="generarActa('descargo')"
-                    class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-4 py-2.5 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                    @if (!$this->todosEquiposMarcados) disabled @endif>
-                    <i class="fas fa-file-word text-blue-600"></i> Acta Descargo
-                </button>
-            @endif
-
-            <!-- Habilitado siempre -->
-            <button type="button" wire:click="generarActa('liberacion')"
-                class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-4 py-2.5 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                @if (!$this->todosEquiposMarcados) disabled @endif>
-                <i class="fas fa-file-word text-indigo-600"></i> Acta Liberación
-            </button>
-
-            <!-- Botón de acción principal -->
-            @if ($equiposAsignados->isEmpty())
-                <button type="button" wire:click="completarSinEquipos"
-                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-sm transition flex items-center gap-1.5">
-                    <i class="fas fa-check-double"></i> Marcar como Completado
-                </button>
-            @else
-                <button type="button" wire:click="guardarDisposicion"
-                    class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                    @if (!$this->todosEquiposMarcados) disabled @endif>
-                    <i class="fas fa-save"></i> Guardar Cambios
-                </button>
-            @endif
         </div>
     </div>
-
 </div>

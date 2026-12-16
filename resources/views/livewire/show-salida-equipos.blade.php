@@ -5,7 +5,6 @@
     [$label, $icono, $color] = SalidaEquipo::ESTADOS[$s->estado] ?? [ucfirst($s->estado), 'fa-circle', 'bg-gray-100 text-gray-600 ring-gray-200'];
     $rechazada = $s->estado === SalidaEquipo::RECHAZADO;
 
-    // Línea de tiempo: [título, fecha, completado, icono]
     $pasos = [
         ['Solicitada', $s->created_at, true, 'fa-paper-plane'],
         [$rechazada ? 'Rechazada' : 'Aprobada', $s->fecha_aprobacion, (bool) $s->fecha_aprobacion, $rechazada ? 'fa-xmark' : 'fa-check'],

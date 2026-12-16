@@ -5,165 +5,176 @@ namespace App\Livewire;
 use App\Models\SolicitudDesvinculacion;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use PhpOffice\PhpWord\TemplateProcessor;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Log;
 
 class DesvinculacionBodega extends Component
 {
     use AuthorizesRequests;
 
+    private const VALOR_MAX = 99999999.99; // decimal(10,2)
+
+    #[Locked]
     public SolicitudDesvinculacion $solicitud;
+
+    /** Filas en edición: [['concepto' => string, 'valor' => numeric]] */
     public array $descuentos = [];
-    public float $total = 0;
+
+    public function mount(SolicitudDesvinculacion $solicitud): void
+    {
+        $this->authorize('verBodega', $solicitud);
+
+        $this->solicitud = $solicitud->load(['user:id,name,cedula', 'cuadrilla:id,cua_nombre']);
+        $this->cargarDescuentos();
+    }
+
+    private function cargarDescuentos(): void
+    {
+        $this->descuentos = $this->solicitud->descuentos()
+            ->orderBy('id')
+            ->get(['concepto', 'valor'])
+            ->map(fn($d) => ['concepto' => $d->concepto, 'valor' => (string) $d->valor])
+            ->all();
+    }
+
+    #[Computed]
+    public function puedeGestionar(): bool
+    {
+        return auth()->user()->can('gestionarBodega', $this->solicitud);
+    }
+
+    /** Total en vivo de lo que se ve en pantalla. */
+    #[Computed]
+    public function total(): float
+    {
+        return round(collect($this->descuentos)->sum(fn($d) => is_numeric($d['valor'] ?? null) ? (float) $d['valor'] : 0), 2);
+    }
 
     protected function rules(): array
     {
-        if (empty($this->descuentos)) {
-            return [
-                'descuentos' => 'nullable|array',
-            ];
-        }
-
         return [
-            'descuentos' => 'required|array',
-            'descuentos.*.concepto' => 'required|string|max:255',
-            'descuentos.*.valor' => 'required|numeric|min:0',
+            'descuentos' => ['array', 'max:50'],
+            'descuentos.*.concepto' => ['required', 'string', 'max:255'],
+            'descuentos.*.valor' => ['required', 'numeric', 'min:0.01', 'max:' . self::VALOR_MAX],
         ];
     }
 
-    protected function validationAttributes(): array
+    protected function messages(): array
     {
         return [
-            'descuentos.*.concepto' => 'concepto',
-            'descuentos.*.valor' => 'valor',
+            'descuentos.*.concepto.required' => 'Indica el concepto.',
+            'descuentos.*.valor.required' => 'Indica el valor.',
+            'descuentos.*.valor.numeric' => 'Valor no válido.',
+            'descuentos.*.valor.min' => 'Debe ser mayor a 0.',
         ];
     }
 
-    public function mount($solicitud)
-    {
-        if (!($solicitud instanceof SolicitudDesvinculacion)) {
-            $this->solicitud = SolicitudDesvinculacion::with(['user', 'cuadrilla', 'descuentos'])
-                ->findOrFail($solicitud);
-        } else {
-            $this->solicitud = $solicitud->load(['user', 'cuadrilla', 'descuentos']);
-        }
-
-        if ($this->solicitud->descuentos->count() > 0) {
-            foreach ($this->solicitud->descuentos as $item) {
-                $this->descuentos[] = [
-                    'concepto' => $item->concepto,
-                    'valor'    => $item->valor,
-                ];
-            }
-        }
-
-        $this->calcularTotal();
-    }
-
-    public function agregarFila()
+    public function agregarFila(): void
     {
         $this->authorize('gestionarBodega', $this->solicitud);
-        $this->descuentos[] = ['concepto' => '', 'valor' => 0];
+        $this->descuentos[] = ['concepto' => '', 'valor' => ''];
     }
 
-    public function eliminarFila($index)
+    public function eliminarFila(int $index): void
     {
         $this->authorize('gestionarBodega', $this->solicitud);
         unset($this->descuentos[$index]);
         $this->descuentos = array_values($this->descuentos);
-        $this->calcularTotal();
+        $this->resetValidation();
     }
 
-    public function calcularTotal()
-    {
-        $this->total = collect($this->descuentos)->sum(function ($item) {
-            return is_numeric($item['valor']) ? (float) $item['valor'] : 0;
-        });
-    }
-
-    public function guardar()
+    public function guardar(bool $silencioso = false): bool
     {
         $this->authorize('gestionarBodega', $this->solicitud);
+
+        foreach ($this->descuentos as $i => $fila) {
+            $this->descuentos[$i]['concepto'] = trim((string) ($fila['concepto'] ?? ''));
+        }
         $this->validate();
+
         DB::transaction(function () {
             $this->solicitud->descuentos()->delete();
-            if (!empty($this->descuentos)) {
-                foreach ($this->descuentos as $item) {
-                    $this->solicitud->descuentos()->create([
-                        'concepto' => trim($item['concepto']),
-                        'valor'    => (float) $item['valor'],
-                    ]);
-                }
-            }
+            $this->solicitud->descuentos()->createMany(array_map(fn($d) => [
+                'concepto' => $d['concepto'],
+                'valor' => round((float) $d['valor'], 2),
+            ], $this->descuentos));
         });
 
-        $this->solicitud->load('descuentos');
-        session()->flash('success', 'Los descuentos de bodega se han actualizado correctamente.');
+        if (!$silencioso) {
+            $this->notificar('success', 'Descuentos guardados');
+        }
+
+        return true;
     }
 
     public function generarActaLiberacion()
     {
-        if (auth()->user()->can('gestionarBodega', $this->solicitud)) {
-            $this->guardar();
-        }
-        $templateName = 'acta_liberacionBodega.docx';
-        $templatePath = public_path('templates/' . $templateName);
+        $this->authorize('verBodega', $this->solicitud);
 
-        if (!file_exists($templatePath)) {
-            session()->flash('error', "La plantilla {$templateName} no existe en public/templates.");
+        // Quien gestiona guarda antes de generar; el acta siempre sale de lo guardado en BD
+        if ($this->puedeGestionar) {
+            $this->guardar(silencioso: true);
+        }
+
+        $plantilla = public_path('templates/acta_liberacionBodega.docx');
+        if (!File::exists($plantilla)) {
+            $this->notificar('error', 'Plantilla no encontrada', 'Falta public/templates/acta_liberacionBodega.docx');
             return;
         }
 
-        $this->solicitud->load(['user', 'descuentos']);
         $usuario = $this->solicitud->user;
-
         if (!$usuario) {
-            session()->flash('error', 'La solicitud no tiene un usuario asociado.');
+            $this->notificar('error', 'La solicitud no tiene un colaborador asociado.');
             return;
         }
-        $totalFormatted = '$ ' . number_format((float) $this->total, 2);
-        $listaDescuentos = $this->solicitud->descuentos
-            ->values()
-            ->map(fn($item) => [
-                'concepto' => mb_strtoupper(trim($item->concepto)),
-                'valor'    => '$ ' . number_format((float) $item->valor, 2),
-            ])
-            ->all();
 
-        if (empty($listaDescuentos)) {
-            $listaDescuentos[] = [
-                'concepto' => 'SIN DESCUENTOS REGISTRADOS',
-                'valor'    => '$ 0.00',
-            ];
+        $guardados = $this->solicitud->descuentos()->orderBy('id')->get(['concepto', 'valor']);
+        $dinero = fn($v) => '$ ' . number_format((float) $v, 2);
+
+        $filas = $guardados->map(fn($d) => [
+            'concepto' => mb_strtoupper(trim($d->concepto)),
+            'valor' => $dinero($d->valor),
+        ])->all() ?: [['concepto' => 'SIN DESCUENTOS REGISTRADOS', 'valor' => $dinero(0)]];
+
+        $template = new TemplateProcessor($plantilla);
+        $template->setValue('fecha', now('America/Guayaquil')->locale('es')->isoFormat('D [de] MMMM [de] YYYY'));
+        $template->setValue('cedula', $usuario->cedula ?? 'N/A');
+        $template->setValue('nombres', mb_strtoupper($usuario->name ?? 'N/A'));
+        $template->setValue('total_descuentos', $dinero($guardados->sum('valor')));
+        $template->cloneRowAndSetValues('concepto', $filas);
+
+        File::ensureDirectoryExists(storage_path('app/tmp'));
+        $nombre = 'acta_liberacion_bodega_' . Str::slug($usuario->name ?? 'colaborador', '_') . '_' . now()->format('Ymd_His') . '.docx';
+        $ruta = storage_path('app/tmp/' . $nombre);
+        $template->saveAs($ruta);
+
+        return response()->download($ruta, $nombre)->deleteFileAfterSend();
+    }
+
+    private function notificar(string $icono, string $titulo, string $texto = ''): void
+    {
+        $payload = ['icon' => $icono, 'title' => $titulo, 'text' => $texto];
+
+        if ($icono === 'success') {
+            $payload += ['toast' => true, 'position' => 'top-end', 'timer' => 3000, 'showConfirmButton' => false];
         }
 
-        $templateProcessor = new TemplateProcessor($templatePath);
-
-        $fechaHoy = now('America/Guayaquil')->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
-
-        $templateProcessor->setValue('fecha', $fechaHoy);
-        $templateProcessor->setValue('cedula', $usuario->cedula ?? $usuario->ci ?? 'N/A');
-        $templateProcessor->setValue('nombres', mb_strtoupper($usuario->name ?? 'N/A'));
-        $templateProcessor->setValue('total_descuentos', $totalFormatted);
-        $templateProcessor->cloneRowAndSetValues('concepto', $listaDescuentos);
-        $tempFilePath = tempnam(sys_get_temp_dir(), 'acta_') . '.docx';
-        $templateProcessor->saveAs($tempFilePath);
-
-        $nombreLimpio = Str::slug($usuario->name ?? 'colaborador', '_');
-        $fileName = 'acta_liberacion_' . $nombreLimpio . '_' . now()->format('Ymd_His') . '.docx';
-        return response()->streamDownload(function () use ($tempFilePath) {
-            readfile($tempFilePath);
-            @unlink($tempFilePath);
-        }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ]);
+        $this->dispatch('swal', $payload);
     }
 
     public function render()
     {
         return view('livewire.desvinculacion-bodega')
-            ->layout('layouts.admin');
+            ->layout('layouts.admin', [
+                'breadcrumbs' => [
+                    ['name' => 'Home', 'url' => route('admin.dashboard')],
+                    ['name' => 'Desvinculaciones', 'url' => route('admin.desvinculacion.index')],
+                    ['name' => 'Bodega · Solicitud #' . $this->solicitud->id],
+                ],
+            ]);
     }
 }

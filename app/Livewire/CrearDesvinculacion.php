@@ -1,99 +1,157 @@
 <?php
 
-
 namespace App\Livewire;
 
-use App\Models\User;
 use App\Models\Cuadrilla;
 use App\Models\SolicitudDesvinculacion;
-use Livewire\Component;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
+use App\Models\User;
 use App\Notifications\SolicitudDesvinculacionCreada;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
 
 class CrearDesvinculacion extends Component
 {
+    private const MIN_BUSQUEDA = 2;
+
     public string $search = '';
+
+    #[Locked]
     public ?int $colaboradorId = null;
-    public ?User $colaborador = null;
-    public ?Cuadrilla $cuadrilla = null;
-    public ?User $companero = null;
 
     public string $observaciones = '';
     public bool $devolverCredencial = false;
     public bool $devolverUniforme = false;
 
+    /* ---------------- Datos ---------------- */
+
+    #[Computed]
+    public function colaboradores(): Collection
+    {
+        $texto = trim($this->search);
+
+        if (mb_strlen($texto) < self::MIN_BUSQUEDA) {
+            return collect();
+        }
+
+        $like = "%{$texto}%";
+
+        return User::query()
+            ->where('estado', 1)
+            ->where(fn($q) => $q->where('name', 'like', $like)->orWhere('cedula', 'like', $like))
+            ->withExists(['solicitudesDesvinculacion as tiene_abierta' => fn($q) => $q->enProceso()])
+            ->orderBy('name')
+            ->limit(8)
+            ->get(['id', 'name', 'cedula']);
+    }
+
+    #[Computed]
+    public function colaborador(): ?User
+    {
+        return $this->colaboradorId
+            ? User::select('id', 'name', 'cedula', 'email')->withCount('equipos')->find($this->colaboradorId)
+            : null;
+    }
+
+    /** Cuadrilla en la que el colaborador sigue activo (sin fecha de salida). */
+    #[Computed]
+    public function cuadrilla(): ?Cuadrilla
+    {
+        if (!$this->colaboradorId) {
+            return null;
+        }
+
+        return Cuadrilla::query()
+            ->select('id', 'cua_nombre')
+            ->whereHas('usersActivos', fn($q) => $q->whereKey($this->colaboradorId))
+            ->with(['usersActivos' => fn($q) => $q->select('users.id', 'users.name')->whereKeyNot($this->colaboradorId)])
+            ->withCount('equiposActivos')
+            ->first();
+    }
+
+    #[Computed]
+    public function solicitudAbierta(): ?SolicitudDesvinculacion
+    {
+        return $this->colaboradorId
+            ? SolicitudDesvinculacion::abiertasDe($this->colaboradorId)->latest()->first(['id', 'created_at'])
+            : null;
+    }
+
+    #[Computed]
+    public function puedeGestionarTthh(): bool
+    {
+        return Gate::allows('gestionarTalentoHumano', SolicitudDesvinculacion::class);
+    }
+
+    /* ---------------- Acciones ---------------- */
+
     public function seleccionarColaborador(int $id): void
     {
-        $this->colaboradorId = $id;
-        $this->colaborador = User::with(['cuadrillas.users'])->find($id);
-        $this->cuadrilla   = $this->colaborador?->cuadrillas->first();
-        $this->companero   = $this->cuadrilla?->users->where('id', '!=', $id)->first();
+        $this->colaboradorId = User::whereKey($id)->where('estado', 1)->value('id');
         $this->reset('search');
+        unset($this->colaborador, $this->cuadrilla, $this->solicitudAbierta);
     }
 
     public function limpiarColaborador(): void
     {
-        $this->reset(['colaboradorId', 'colaborador', 'cuadrilla', 'companero', 'search', 'observaciones', 'devolverCredencial', 'devolverUniforme']);
+        $this->reset();
     }
 
     public function guardarSolicitudTTHH()
     {
-        if (!$this->colaboradorId) {
-            $this->dispatch('error', message: 'Debe seleccionar un colaborador.');
+        $this->validate(
+            ['observaciones' => 'nullable|string|max:2000'],
+            ['observaciones.max' => 'Las observaciones no pueden superar :max caracteres.']
+        );
+
+        if (!$this->colaborador) {
+            $this->notificar('error', 'Selecciona un colaborador.');
             return;
         }
 
-        $puedeGestionarTTHH = auth()->user()->can('gestionarTalentoHumano', SolicitudDesvinculacion::class);
-        if (!$puedeGestionarTTHH && ($this->devolverCredencial || $this->devolverUniforme)) {
-            abort(403, 'Accion no autorizada: No tienes permisos para gestionar credenciales ni uniformes.');
+        if ($this->solicitudAbierta) {
+            $this->notificar('warning', 'Ya existe una solicitud en curso', 'Solicitud #' . $this->solicitudAbierta->id . ' para este colaborador.');
+            return;
         }
-        $credencialFinal = $puedeGestionarTTHH ? $this->devolverCredencial : false;
-        $uniformeFinal   = $puedeGestionarTTHH ? $this->devolverUniforme : false;
 
-        try {
-            DB::transaction(function () use ($credencialFinal, $uniformeFinal) {
-                $solicitud = SolicitudDesvinculacion::create([
-                    'user_id'             => $this->colaboradorId,
-                    'cuadrilla_id'        => $this->cuadrilla?->id,
-                    'devolver_credencial' => $credencialFinal,
-                    'devolver_uniforme'   => $uniformeFinal,
-                    'observaciones'       => $this->observaciones,
-                    'etapa'               => 'sistemas',
-                ]);
+        // Solo Talento Humano puede marcar credencial/uniforme como devueltos
+        $tthh = $this->puedeGestionarTthh;
 
-                $solicitud->load('user');
-                $admins = User::role('Admin')->get();
+        $solicitud = DB::transaction(fn() => SolicitudDesvinculacion::create([
+            'user_id' => $this->colaborador->id,
+            'cuadrilla_id' => $this->cuadrilla?->id,
+            'devolver_credencial' => $tthh && $this->devolverCredencial,
+            'devolver_uniforme' => $tthh && $this->devolverUniforme,
+            'observaciones' => trim($this->observaciones) ?: null,
+            'etapa' => SolicitudDesvinculacion::ETAPA_SISTEMAS,
+        ]));
 
-                if ($admins->isNotEmpty()) {
-                    Notification::send($admins, new SolicitudDesvinculacionCreada($solicitud));
-                }
-            });
-
-            session()->flash('success', 'Solicitud creada correctamente.');
-            return redirect()->route('admin.desvinculacion.index');
-        } catch (\Exception $e) {
-            $this->dispatch('error', message: 'Error al guardar: ' . $e->getMessage());
+        $admins = User::role('Admin')->get();
+        if ($admins->isNotEmpty()) {
+            Notification::send($admins, new SolicitudDesvinculacionCreada($solicitud->setRelation('user', $this->colaborador)));
         }
+
+        session()->flash('swal', [
+            'icon' => 'success',
+            'title' => 'Solicitud creada',
+            'text' => 'Se notificó a Sistemas para la revisión de equipos.',
+        ]);
+
+        return $this->redirectRoute('admin.desvinculacion.index');
     }
 
-    public function getColaboradoresProperty(): Collection
+    private function notificar(string $icono, string $titulo, string $texto = ''): void
     {
-        if (strlen($this->search) < 2) {
-            return collect();
-        }
-
-        return User::where('name', 'like', "%{$this->search}%")
-            ->where('estado', 1)
-            ->orWhere('cedula', 'like', "%{$this->search}%")
-            ->orderBy('name')
-            ->limit(10)
-            ->get(['id', 'name', 'cedula']);
+        $this->dispatch('swal', ['icon' => $icono, 'title' => $titulo, 'text' => $texto]);
     }
 
     public function render()
     {
-        return view('livewire.crear-desvinculacion');
+        return view('livewire.crear-desvinculacion', ['minBusqueda' => self::MIN_BUSQUEDA]);
     }
 }

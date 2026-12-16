@@ -54,6 +54,6 @@ class Equipos extends Model
 
     public function solicitudesDesvinculacion()
     {
-        return $this->hasMany(SolicitudDesvinculacionEquipo::class);
+        return $this->hasMany(SolicitudDesvinculacionEquipo::class, 'equipo_id');
     }
 }
