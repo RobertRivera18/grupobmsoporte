@@ -3,59 +3,54 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Indumentaria;
+use App\Http\Requests\IngresoIndumentariaRequest;
 use App\Models\IngresoIndumentaria;
-use App\Models\InventarioIndumentaria;
 use App\Models\Ubicacion;
-use Illuminate\Http\Request;
+use App\Services\StockIndumentariaService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class IngresoIndumentariaController extends Controller
 {
-    public function index()
+    public function __construct(private StockIndumentariaService $stock) {}
+
+    public function index(): View
     {
-        return view('admin.indumentarias.ingresos.index', [
-            'indumentarias' => Indumentaria::orderBy('nombre')->get(),
-            'ubicaciones'   => Ubicacion::orderBy('nombre')->get(),
-            'ingresos'      => IngresoIndumentaria::with([
-                'indumentaria',
-                'ubicacion',
-                'user'
-            ])->latest()->paginate(10),
-        ]);
+        return view('admin.indumentarias.ingresos.index', $this->stock->datosFormulario());
     }
-    public function store(Request $request)
+
+    /** Ingreso de mercadería nueva: suma al stock NUEVO de la bodega (una línea de historial por prenda). */
+    public function store(IngresoIndumentariaRequest $request): RedirectResponse
     {
-        $request->validate([
-            'indumentaria_id' => 'required|exists:indumentarias,id',
-            'ubicacion_id'    => 'required|exists:ubicaciones,id',
-            'cantidad'        => 'required|integer|min:1',
-            'observacion'     => 'nullable|string',
-        ]);
+        $datos = $request->validated();
+        $lineas = $this->stock->consolidar($datos['items']);
 
-        DB::transaction(function () use ($request) {
+        DB::transaction(function () use ($datos, $lineas) {
+            foreach ($lineas as $l) {
+                IngresoIndumentaria::create([
+                    'indumentaria_id' => $l['id'],
+                    'ubicacion_id'    => $datos['ubicacion_id'],
+                    'cantidad'        => $l['cantidad'],
+                    'observacion'     => $datos['observacion'] ?? null,
+                    'user_id'         => auth()->id(),
+                ]);
 
-            // 1️⃣ Guardar ingreso (historial)
-            IngresoIndumentaria::create([
-                'indumentaria_id' => $request->indumentaria_id,
-                'ubicacion_id'    => $request->ubicacion_id,
-                'cantidad'        => $request->cantidad,
-                'observacion'     => $request->observacion,
-                'user_id'         => auth()->id(),
-            ]);
-
-            // 2️⃣ Actualizar stock
-            $inventario = InventarioIndumentaria::firstOrCreate(
-                [
-                    'indumentaria_id' => $request->indumentaria_id,
-                    'ubicacion_id'    => $request->ubicacion_id,
-                ],
-                ['stock' => 0]
-            );
-
-            $inventario->increment('stock', $request->cantidad);
+                $this->stock->sumar($l['id'], $datos['ubicacion_id'], StockIndumentariaService::NUEVO, $l['cantidad']);
+            }
         });
 
-        return back()->with('success', 'Ingreso registrado correctamente');
+        $bodega = Ubicacion::whereKey($datos['ubicacion_id'])->value('nombre');
+
+        return redirect()->route('admin.indumentarias.ingresos.index')->with('swal', [
+            'icon'              => 'success',
+            'title'             => 'Ingreso registrado',
+            'text'              => "Se sumaron {$lineas->sum('cantidad')} unidad(es) de {$lineas->count()} prenda(s) al stock nuevo de {$bodega}.",
+            'toast'             => true,
+            'position'          => 'top-end',
+            'timer'             => 4000,
+            'timerProgressBar'  => true,
+            'showConfirmButton' => false,
+        ]);
     }
 }

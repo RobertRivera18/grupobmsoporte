@@ -3,126 +3,61 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Indumentaria;
-use App\Models\InventarioIndumentaria;
-use App\Models\InventarioIndumentariaUsada;
+use App\Http\Requests\TrasladoIndumentariaRequest;
 use App\Models\TraspasoDetalleIndumentaria;
 use App\Models\TraspasoIndumentaria;
 use App\Models\Ubicacion;
-use Illuminate\Http\Request;
+use App\Services\StockIndumentariaService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class TrasladosController extends Controller
 {
-    public function index()
+    public function __construct(private StockIndumentariaService $stock) {}
+
+    public function index(): View
     {
-        $ubicaciones = Ubicacion::orderBy('nombre')->get();
-        $indumentarias = Indumentaria::orderBy('nombre')->get();
-        return view('admin.indumentarias.traslados.index', compact(
-            'ubicaciones',
-            'indumentarias'
-        ));
+        return view('admin.indumentarias.traslados.index', $this->stock->datosFormulario() + [
+            'destinos' => Ubicacion::orderBy('nombre')->get(['id', 'nombre']),
+        ]);
     }
-    public function store(Request $request)
+
+    /** Mueve stock (nuevo o usado) de una bodega a otra conservando su tipo. */
+    public function store(TrasladoIndumentariaRequest $request): RedirectResponse
     {
-        DB::beginTransaction();
+        $datos = $request->validated();
+        $lineas = $this->stock->consolidar($datos['items']);
 
-        try {
-
-            /* =====================================================
-         * VALIDACIÓN
-         * ===================================================== */
-
-            $request->validate([
-                'ubicacion_origen_id'       => 'required|different:ubicacion_destino_id',
-                'ubicacion_destino_id'      => 'required',
-                'fecha'                     => 'required|date',
-                'items'                     => 'required|array|min:1',
-                'items.*.indumentaria_id'   => 'required|exists:indumentarias,id',
-                'items.*.cantidad'          => 'required|integer|min:1',
-                'items.*.tipo'              => 'required|in:nuevo,usado',
-            ]);
-
-            /* =====================================================
-         * CABECERA DEL TRASPASO
-         * ===================================================== */
-
+        DB::transaction(function () use ($datos, $lineas) {
             $traspaso = TraspasoIndumentaria::create([
-                'ubicacion_origen_id'  => $request->ubicacion_origen_id,
-                'ubicacion_destino_id' => $request->ubicacion_destino_id,
-                'fecha'                => $request->fecha,
-                'observacion'          => $request->observacion,
+                'ubicacion_origen_id'  => $datos['ubicacion_origen_id'],
+                'ubicacion_destino_id' => $datos['ubicacion_destino_id'],
+                'fecha'                => $datos['fecha'],
+                'observacion'          => $datos['observacion'] ?? null,
             ]);
 
-            /* =====================================================
-         * DETALLE DEL TRASPASO
-         * ===================================================== */
-
-            foreach ($request->items as $item) {
-
-                $cantidad = (int) $item['cantidad'];
-                $tipo     = $item['tipo']; 
-
-                /* ===== DEFINIR INVENTARIO SEGÚN TIPO ===== */
-
-                $modeloInventario = $tipo === 'nuevo'
-                    ? InventarioIndumentaria::class
-                    : InventarioIndumentariaUsada::class;
-
-                /* ===== INVENTARIO ORIGEN ===== */
-
-                $inventarioOrigen = $modeloInventario::where([
-                    'indumentaria_id' => $item['indumentaria_id'],
-                    'ubicacion_id'    => $request->ubicacion_origen_id,
-                ])->first();
-
-                if (!$inventarioOrigen || $inventarioOrigen->stock < $cantidad) {
-                    throw new \Exception(
-                        "Stock insuficiente ({$tipo}) para la indumentaria seleccionada"
-                    );
-                }
-
-                /* ===== RESTAR STOCK EN ORIGEN ===== */
-                $inventarioOrigen->decrement('stock', $cantidad);
-
-                /* ===== INVENTARIO DESTINO ===== */
-
-                $inventarioDestino = $modeloInventario::firstOrCreate(
-                    [
-                        'indumentaria_id' => $item['indumentaria_id'],
-                        'ubicacion_id'    => $request->ubicacion_destino_id,
-                    ],
-                    ['stock' => 0]
-                );
-
-                $inventarioDestino->increment('stock', $cantidad);
-
-                /* ===== REGISTRAR DETALLE ===== */
+            foreach ($lineas as $l) {
+                $this->stock->descontar($l['id'], $traspaso->ubicacion_origen_id, $l['tipo'], $l['cantidad']);
+                $this->stock->sumar($l['id'], $traspaso->ubicacion_destino_id, $l['tipo'], $l['cantidad']);
 
                 TraspasoDetalleIndumentaria::create([
                     'traspaso_id'     => $traspaso->id,
-                    'indumentaria_id' => $item['indumentaria_id'],
-                    'cantidad'        => $cantidad,
-                    'tipo_inventario' => $tipo,
+                    'indumentaria_id' => $l['id'],
+                    'cantidad'        => $l['cantidad'],
+                    'tipo_inventario' => $l['tipo'],
                 ]);
             }
+        });
 
-            DB::commit();
+        $nombres = Ubicacion::whereKey([$datos['ubicacion_origen_id'], $datos['ubicacion_destino_id']])->pluck('nombre', 'id');
 
-            return redirect()->back()->with('swal', [
-                'icon'  => 'success',
-                'title' => 'Traspaso registrado',
-                'text'  => 'El traspaso se realizó correctamente'
-            ]);
-        } catch (\Exception $e) {
-
-            DB::rollBack();
-
-            return redirect()->back()->withInput()->with('swal', [
-                'icon'  => 'error',
-                'title' => 'Error en el traspaso',
-                'text'  => $e->getMessage()
-            ]);
-        }
+        return redirect()->route('admin.indumentarias.traslados.index')->with('swal', [
+            'icon'               => 'success',
+            'title'              => 'Traslado registrado',
+            'html'               => "Se movieron <b>{$lineas->sum('cantidad')}</b> unidad(es) de <b>" . e($nombres[$datos['ubicacion_origen_id']] ?? '')
+                . '</b> a <b>' . e($nombres[$datos['ubicacion_destino_id']] ?? '') . '</b>.',
+            'confirmButtonColor' => '#4f46e5',
+        ]);
     }
 }

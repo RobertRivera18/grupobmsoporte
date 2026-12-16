@@ -3,6 +3,10 @@
 namespace App\Livewire;
 
 use App\Models\DevolucionIndumentaria;
+use App\Models\Ubicacion;
+use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -10,135 +14,71 @@ class DevolucionIndumentariaIndex extends Component
 {
     use WithPagination;
 
-    protected $paginationTheme = 'tailwind';
-  public function generarActa($devolucionId)
-{
-    require_once app_path('Libraries/tbs_class.php');
-    require_once app_path('Libraries/tbs_plugin_opentbs.php');
+    private const FILTROS = ['search', 'ubicacion', 'desde', 'hasta', 'origen'];
 
-    $devolucion = \App\Models\DevolucionIndumentaria::with([
-        'usuario',
-        'ubicacion',
-        'detalles.indumentaria'
-    ])->find($devolucionId);
+    #[Url(except: '')] public string $search = '';
+    #[Url(as: 'bodega', except: '')] public string $ubicacion = '';
+    #[Url(except: '')] public string $desde = '';
+    #[Url(except: '')] public string $hasta = '';
+    /** '' todas | normal | historica */
+    #[Url(except: '')] public string $origen = '';
 
-    if (!$devolucion) {
-        $this->dispatch('error', message: 'Devolución no encontrada');
-        return;
+    public function updated(string $property): void
+    {
+        if (in_array($property, self::FILTROS, true)) {
+            $this->resetPage();
+        }
     }
 
-    /* ===============================
-     * INICIALIZAR TBS
-     * =============================== */
-    $TBS = new \clsTinyButStrong;
-    $TBS->Plugin(TBS_INSTALL, OPENTBS_PLUGIN);
-
-    $templatePath = public_path('templates/acta_devolucion_indumentaria.docx');
-
-    if (!file_exists($templatePath)) {
-        $this->dispatch('error', message: 'Plantilla no encontrada');
-        return;
+    public function limpiarFiltros(): void
+    {
+        $this->reset(self::FILTROS);
+        $this->resetPage();
     }
 
-    $TBS->LoadTemplate($templatePath, OPENTBS_ALREADY_UTF8);
-
-    /* ===============================
-     * DATOS GENERALES
-     * =============================== */
-    $TBS->MergeField('empleado.nombre', $devolucion->usuario->name);
-    $TBS->MergeField('empleado.cedula', $devolucion->usuario->cedula);
-    $TBS->MergeField('ubicacion.nombre', $devolucion->ubicacion->nombre);
-    $TBS->MergeField(
-        'fecha',
-        \Carbon\Carbon::parse($devolucion->fecha_devolucion)->format('d/m/Y')
-    );
-    $TBS->MergeField('observacion', $devolucion->observacion ?? '—');
-
-    /* ===============================
-     * CONSOLIDAR DETALLE (CORRECTO)
-     * =============================== */
-    $detalleFinal = collect();
-
-    $devolucion->detalles
-        ->groupBy('indumentaria_id')
-        ->each(function ($items) use (&$detalleFinal) {
-
-            $indumentaria = $items->first()->indumentaria;
-
-            $totalReutilizable = $items->sum('cantidad_reutilizable');
-            $totalBaja         = $items->sum('cantidad_baja');
-
-            // 👉 REUTILIZABLE → BUEN ESTADO
-            if ($totalReutilizable > 0) {
-                $detalleFinal->push([
-                    'articulo' => $indumentaria->nombre,
-                    'talla'    => $indumentaria->talla ?? '',
-                    'cantidad' => $totalReutilizable,
-                    'estado'   => 'Buen estado',
-                ]);
-            }
-
-            // 👉 BAJA → MAL ESTADO
-            if ($totalBaja > 0) {
-                $detalleFinal->push([
-                    'articulo' => $indumentaria->nombre,
-                    'talla'    => $indumentaria->talla ?? '',
-                    'cantidad' => $totalBaja,
-                    'estado'   => 'Mal estado',
-                ]);
-            }
-        });
-
-    /* ===============================
-     * MERGE INDEXADO (WORD)
-     * =============================== */
-    $maxFilas = 10; // igual al número de filas del Word
-
-    foreach ($detalleFinal as $i => $item) {
-        if ($i >= $maxFilas) break;
-
-        $TBS->MergeField("detalle.articulo_$i", $item['articulo']);
-        $TBS->MergeField("detalle.talla_$i", $item['talla']);
-        $TBS->MergeField("detalle.cantidad_$i", $item['cantidad']);
-        $TBS->MergeField("detalle.estado_$i", $item['estado']);
+    #[Computed]
+    public function ubicaciones(): array
+    {
+        return Ubicacion::visiblesPara()->orderBy('nombre')->pluck('nombre', 'id')->all();
     }
 
-    /* ===============================
-     * LIMPIAR FILAS SOBRANTES
-     * =============================== */
-    for ($i = $detalleFinal->count(); $i < $maxFilas; $i++) {
-        $TBS->MergeField("detalle.articulo_$i", '');
-        $TBS->MergeField("detalle.talla_$i", '');
-        $TBS->MergeField("detalle.cantidad_$i", '');
-        $TBS->MergeField("detalle.estado_$i", '');
+    protected function query(): Builder
+    {
+        $terms = array_slice(preg_split('/\s+/', trim($this->search), -1, PREG_SPLIT_NO_EMPTY), 0, 4);
+
+        return DevolucionIndumentaria::query()
+            ->visiblesPara()
+            ->when($terms, function (Builder $q) use ($terms) {
+                foreach ($terms as $t) {
+                    $like = '%' . addcslashes($t, '%_\\') . '%';
+                    $q->where(fn (Builder $w) => $w
+                        ->whereHas('usuario', fn ($u) => $u->where('name', 'like', $like)->orWhere('cedula', 'like', $like))
+                        ->orWhereHas('detalles.indumentaria', fn ($i) => $i->where('nombre', 'like', $like)));
+                }
+            })
+            ->when($this->ubicacion !== '', fn ($q) => $q->where('ubicacion_id', (int) $this->ubicacion))
+            ->when($this->desde !== '', fn ($q) => $q->whereDate('fecha_devolucion', '>=', $this->desde))
+            ->when($this->hasta !== '', fn ($q) => $q->whereDate('fecha_devolucion', '<=', $this->hasta))
+            ->when($this->origen === 'normal', fn ($q) => $q->where('es_historica', false))
+            ->when($this->origen === 'historica', fn ($q) => $q->where('es_historica', true));
     }
-
-    /* ===============================
-     * GENERAR ARCHIVO
-     * =============================== */
-    $fileName = 'acta_devolucion_indumentaria_' . $devolucion->id . '.docx';
-    $savePath = storage_path('app/public/' . $fileName);
-
-    $TBS->Show(OPENTBS_FILE, $savePath);
-
-    return response()
-        ->download($savePath)
-        ->deleteFileAfterSend();
-}
-
 
     public function render()
     {
-        $devoluciones = DevolucionIndumentaria::with([
-            'usuario',
-            'ubicacion',
-            'detalles.indumentaria'
-        ])
-            ->orderBy('fecha_devolucion', 'desc')
-            ->paginate(10);
+        $query = $this->query();
+
+        $resumen = (clone $query)->toBase()
+            ->join('devolucion_indumentaria_detalle as d', 'd.devolucion_id', '=', 'devoluciones_indumentaria.id')
+            ->selectRaw('COUNT(DISTINCT devoluciones_indumentaria.id) AS devoluciones, COALESCE(SUM(d.cantidad_reutilizable), 0) AS reutilizables, COALESCE(SUM(d.cantidad_baja), 0) AS bajas')
+            ->first();
 
         return view('livewire.devolucion-indumentaria-index', [
-            'devoluciones' => $devoluciones
+            'devoluciones' => $query
+                ->with(['usuario:id,name,cedula', 'ubicacion:id,nombre', 'detalles.indumentaria:id,nombre,color,talla'])
+                ->latest('fecha_devolucion')->latest('id')
+                ->paginate(10),
+            'resumen'    => $resumen,
+            'hayFiltros' => collect(self::FILTROS)->contains(fn ($f) => $this->{$f} !== ''),
         ]);
     }
 }

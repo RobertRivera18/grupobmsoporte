@@ -1,10 +1,11 @@
-<x-admin-layout>
+<x-admin-layout :breadcrumbs="[
+    ['name' => 'Home', 'url' => route('admin.dashboard')],
+    ['name' => 'Indumentaria', 'url' => route('admin.indumentarias.index')],
+    ['name' => 'Kárdex'],
+]">
 
-    <div class="max-w-7xl mx-auto space-y-6">
+    @include('admin.indumentarias.partials.nav')
 
-        <h2 class="font-bold text-xl">📊 Kárdex de Indumentaria</h2>
+    @livewire('kardex-indumentaria')
 
-        @livewire('kardex-indumentaria')
-
-    </div>
 </x-admin-layout>

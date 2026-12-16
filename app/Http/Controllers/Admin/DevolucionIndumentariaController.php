@@ -3,225 +3,141 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DevolucionIndumentariaRequest;
 use App\Models\DevolucionDetalleIndumentaria;
 use App\Models\DevolucionIndumentaria;
 use App\Models\EntregaDetalleIndumentaria;
 use App\Models\EntregaIndumentaria;
-use App\Models\Indumentaria;
-use App\Models\InventarioIndumentariaUsada;
-use App\Models\Ubicacion;
 use App\Models\User;
-use Illuminate\Http\Request;
+use App\Services\ActaIndumentariaService;
+use App\Services\StockIndumentariaService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DevolucionIndumentariaController extends Controller
 {
-    public function index()
+    public function __construct(private StockIndumentariaService $stock) {}
+
+    public function index(): View
     {
-        $user = auth()->user();
-        $quitoId = 2;
-        $indumentarias = Indumentaria::query()
-            ->when($user->hasRole('operador2'), function ($query) use ($quitoId) {
-                $query->where(function ($q) use ($quitoId) {
-
-                    // Inventario NUEVO
-                    $q->whereHas('inventarios', function ($inv) use ($quitoId) {
-                        $inv->where('ubicacion_id', $quitoId)
-                            ->where('stock', '>', 0);
-                    })
-
-                        // O inventario USADO
-                        ->orWhereHas('inventariosUsados', function ($inv) use ($quitoId) {
-                            $inv->where('ubicacion_id', $quitoId)
-                                ->where('stock', '>', 0);
-                        });
-                });
-            })
-            ->orderBy('nombre')
-            ->get();
-
-        $ubicaciones = Ubicacion::query()
-            ->when($user->hasRole('operador2'), fn($q) => $q->where('id', $quitoId))
-            ->orderBy('nombre')
-            ->get();
-
-        return view('admin.indumentarias.devoluciones.index', [
-            'ubicaciones'   => $ubicaciones,
-            'indumentarias' => $indumentarias,
-        ]);
+        return view('admin.indumentarias.devoluciones.index', $this->stock->datosFormulario());
     }
 
-
-
-    public function entregasPorEmpleado($userId)
+    /**
+     * Saldo del colaborador por prenda (JSON para el formulario): entregado,
+     * devuelto y lo que tiene en su poder. Las prendas sin entrega real no
+     * aparecen o tienen entregado_real = 0 → su devolución será histórica.
+     */
+    public function pendientes(User $user): JsonResponse
     {
-        $data = DB::table('entrega_indumentaria_detalle as d')
-            ->join('entrega_indumentarias as e', 'e.id', '=', 'd.entrega_id')
-            ->join('indumentarias as i', 'i.id', '=', 'd.indumentaria_id')
-            ->select(
-                'd.indumentaria_id',
-                'i.nombre as indumentaria',
-                DB::raw('SUM(d.cantidad) as total_entregado')
-            )
-            ->where('e.user_id', $userId)
-            ->groupBy('d.indumentaria_id', 'i.nombre')
-            ->get();
-
-        return response()->json($data);
+        return response()->json($this->stock->saldoColaborador($user->id)->values());
     }
-    public function store(Request $request)
+
+    /**
+     * Registra la devolución: lo reutilizable vuelve al stock USADO de la bodega
+     * y el resto se da de baja. Si el colaborador no tiene ninguna entrega real
+     * de una prenda, se genera una entrega histórica que la respalda y la
+     * devolución queda marcada como histórica.
+     */
+    public function store(DevolucionIndumentariaRequest $request): RedirectResponse
     {
-        DB::beginTransaction();
+        $datos = $request->validated();
 
-        try {
+        $lineas = collect($datos['items'])
+            ->groupBy('id')
+            ->map(fn ($g, $id) => [
+                'id'           => (int) $id,
+                'cantidad'     => (int) $g->sum('cantidad'),
+                'reutilizable' => (int) $g->sum('reutilizable'),
+            ])
+            ->values();
 
-            /* ================= VALIDACIÓN ================= */
+        $devolucion = DB::transaction(function () use ($datos, $lineas) {
+            $saldo = $this->stock->saldoColaborador($datos['user_id'], $lineas->pluck('id')->all())->keyBy('id');
 
-            $request->validate([
-                'user_id'                               => 'required|exists:users,id',
-                'ubicacion_id'                          => 'required|exists:ubicaciones,id',
-                'fecha_devolucion'                      => 'required|date',
-                'indumentarias'                         => 'required|array|min:1',
-                'indumentarias.*.id'                    => 'required|exists:indumentarias,id',
-                'indumentarias.*.cantidad'              => 'required|integer|min:1',
-                'indumentarias.*.cantidad_reutilizable' => 'required|integer|min:0',
-                'indumentarias.*.cantidad_baja'         => 'required|integer|min:0',
-            ]);
+            // Prendas sin ninguna entrega real → respaldo histórico.
+            $historicas = $lineas->filter(fn ($l) => ($saldo[$l['id']]['entregado_real'] ?? 0) === 0);
 
-            /* =========================================================
-         * 1️⃣ DETERMINAR SI LA DEVOLUCIÓN SERÁ HISTÓRICA
-         * ========================================================= */
-
-            $esHistorica = false;
-
-            foreach ($request->indumentarias as $item) {
-
-                $totalEntregado = EntregaDetalleIndumentaria::where('indumentaria_id', $item['id'])
-                    ->whereHas('entrega', function ($q) use ($request) {
-                        $q->where('user_id', $request->user_id)
-                            ->where('es_historica', false);
-                    })
-                    ->sum('cantidad');
-
-                if ($totalEntregado === 0) {
-                    $esHistorica = true;
-                    break; // con que una no tenga entrega real ya es histórica
+            foreach ($lineas->diffKeys($historicas) as $l) {
+                $pendiente = $saldo[$l['id']]['pendiente'] ?? 0;
+                if ($l['cantidad'] > $pendiente) {
+                    throw ValidationException::withMessages([
+                        'items' => "Se intenta devolver {$l['cantidad']} de «{$saldo[$l['id']]['nombre']}», pero el colaborador solo tiene {$pendiente} en su poder.",
+                    ]);
                 }
             }
 
-            /* =========================================================
-         * 2️⃣ CREAR CABECERA DEVOLUCIÓN
-         * ========================================================= */
+            if ($historicas->isNotEmpty()) {
+                $entrega = EntregaIndumentaria::create([
+                    'user_id'       => $datos['user_id'],
+                    'ubicacion_id'  => $datos['ubicacion_id'],
+                    'fecha_entrega' => $datos['fecha_devolucion'],
+                    'observacion'   => 'Entrega histórica generada automáticamente por devolución',
+                    'es_historica'  => true,
+                ]);
+
+                foreach ($historicas as $l) {
+                    EntregaDetalleIndumentaria::create([
+                        'entrega_id'      => $entrega->id,
+                        'indumentaria_id' => $l['id'],
+                        'cantidad'        => $l['cantidad'],
+                        'tipo_inventario' => StockIndumentariaService::USADO,
+                    ]);
+                }
+            }
 
             $devolucion = DevolucionIndumentaria::create([
-                'user_id'          => $request->user_id,
-                'ubicacion_id'     => $request->ubicacion_id,
-                'fecha_devolucion' => $request->fecha_devolucion,
-                'observacion'      => $request->observacion,
-                'es_historica'     => $esHistorica,
+                'user_id'          => $datos['user_id'],
+                'ubicacion_id'     => $datos['ubicacion_id'],
+                'fecha_devolucion' => $datos['fecha_devolucion'],
+                'observacion'      => $datos['observacion'] ?? null,
+                'es_historica'     => $historicas->isNotEmpty(),
             ]);
 
-            /* =========================================================
-         * 3️⃣ PROCESAR DETALLES
-         * ========================================================= */
+            foreach ($lineas as $l) {
+                $this->stock->sumar($l['id'], $devolucion->ubicacion_id, StockIndumentariaService::USADO, $l['reutilizable']);
 
-            foreach ($request->indumentarias as $item) {
-
-                $total        = (int) $item['cantidad'];
-                $reutilizable = (int) $item['cantidad_reutilizable'];
-                $baja         = (int) $item['cantidad_baja'];
-
-                /* ----- VALIDAR SUMA ----- */
-                if (($reutilizable + $baja) !== $total) {
-                    throw new \Exception(
-                        'La suma de reutilizable y baja debe ser igual al total devuelto'
-                    );
-                }
-
-                /* ----- TOTAL ENTREGADO REAL ----- */
-                $totalEntregado = EntregaDetalleIndumentaria::where('indumentaria_id', $item['id'])
-                    ->whereHas('entrega', function ($q) use ($request) {
-                        $q->where('user_id', $request->user_id)
-                            ->where('es_historica', false);
-                    })
-                    ->sum('cantidad');
-
-                /* ================= NO EXISTE ENTREGA REAL → CREAR ENTREGA HISTÓRICA ================= */
-                if ($totalEntregado === 0) {
-
-                    $entregaHistorica = EntregaIndumentaria::create([
-                        'user_id'       => $request->user_id,
-                        'ubicacion_id'  => $request->ubicacion_id,
-                        'fecha_entrega' => $request->fecha_devolucion,
-                        'observacion'   => 'Entrega histórica generada automáticamente por devolución',
-                        'es_historica'  => true,
-                    ]);
-
-                    EntregaDetalleIndumentaria::create([
-                        'entrega_id'      => $entregaHistorica->id,
-                        'indumentaria_id' => $item['id'],
-                        'cantidad'        => $total,
-                        'tipo_inventario' => 'usado',
-                    ]);
-
-                    $totalEntregado = $total;
-                }
-
-                /* ----- TOTAL DEVUELTO (SOLO DEVOLUCIONES REALES) ----- */
-                $totalDevuelto = DevolucionDetalleIndumentaria::where('indumentaria_id', $item['id'])
-                    ->whereHas('devolucion', function ($q) use ($request) {
-                        $q->where('user_id', $request->user_id)
-                            ->where('es_historica', false);
-                    })
-                    ->sum('cantidad');
-
-                $disponible = $totalEntregado - $totalDevuelto;
-
-                if ($total > $disponible) {
-                    throw new \Exception(
-                        'La cantidad devuelta supera lo entregado'
-                    );
-                }
-
-                /* ----- INVENTARIO USADO ----- */
-                if ($reutilizable > 0) {
-                    $inventario = InventarioIndumentariaUsada::firstOrCreate(
-                        [
-                            'indumentaria_id' => $item['id'],
-                            'ubicacion_id'    => $request->ubicacion_id,
-                        ],
-                        ['stock' => 0]
-                    );
-
-                    $inventario->increment('stock', $reutilizable);
-                }
-
-                /* ----- GUARDAR DETALLE DEVOLUCIÓN ----- */
                 DevolucionDetalleIndumentaria::create([
                     'devolucion_id'         => $devolucion->id,
-                    'indumentaria_id'       => $item['id'],
-                    'cantidad'              => $total,
-                    'cantidad_reutilizable' => $reutilizable,
-                    'cantidad_baja'         => $baja,
+                    'indumentaria_id'       => $l['id'],
+                    'cantidad'              => $l['cantidad'],
+                    'cantidad_reutilizable' => $l['reutilizable'],
+                    'cantidad_baja'         => $l['cantidad'] - $l['reutilizable'],
                 ]);
             }
 
-            DB::commit();
+            return $devolucion;
+        });
 
-            return redirect()->back()->with('swal', [
-                'icon'  => 'success',
-                'title' => 'Devolución registrada',
-                'text'  => 'La devolución se registró correctamente'
-            ]);
-        } catch (\Exception $e) {
+        $devolucion->load('usuario:id,name');
+        $reutilizables = $lineas->sum('reutilizable');
+        $bajas = $lineas->sum('cantidad') - $reutilizables;
 
-            DB::rollBack();
+        return redirect()->route('admin.indumentarias.devoluciones.index')->with('swal', [
+            'icon'               => 'success',
+            'title'              => 'Devolución registrada',
+            'html'               => 'Devolución de <b>' . e($devolucion->usuario?->name) . "</b>: <b>{$reutilizables}</b> reutilizable(s) al stock usado y <b>{$bajas}</b> de baja."
+                . ($devolucion->es_historica ? '<br><small>Incluye prendas sin entrega previa (registrada como histórica).</small>' : ''),
+            'confirmButtonColor' => '#4f46e5',
+            'footer'             => '<a href="' . route('admin.indumentarias.devoluciones.acta', $devolucion) . '" class="font-medium text-indigo-600 hover:underline">'
+                . '<i class="fas fa-file-word"></i> Descargar acta de devolución</a>',
+        ]);
+    }
 
-            return redirect()->back()->withInput()->with('swal', [
-                'icon'  => 'error',
-                'title' => 'Error',
-                'text'  => $e->getMessage()
-            ]);
+    public function acta(DevolucionIndumentaria $devolucion, ActaIndumentariaService $actas): BinaryFileResponse|RedirectResponse
+    {
+        abort_unless(DevolucionIndumentaria::visiblesPara()->whereKey($devolucion->id)->exists(), 403);
+
+        try {
+            return response()->download($actas->devolucion($devolucion))->deleteFileAfterSend();
+        } catch (\RuntimeException $e) {
+            report($e);
+
+            return back()->with('swal', ['icon' => 'error', 'title' => 'No se pudo generar el acta', 'text' => $e->getMessage()]);
         }
     }
 }

@@ -4,178 +4,56 @@
     ['name' => 'Ingresos'],
 ]">
 
-    @push('css')
-    @endpush
-    <div class="max-w-6xl mx-auto space-y-8 px-4 sm:px-6">
+    @include('admin.indumentarias.partials.nav')
+    @include('admin.indumentarias.partials.movimiento-script')
 
-        {{-- ✅ MENSAJE --}}
-        @if (session('success'))
-            <div class="bg-green-100 text-green-700 p-4 rounded-lg">
-                {{ session('success') }}
-            </div>
-        @endif
+    <div class="space-y-5">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">Ingresos de indumentaria</h1>
+            <p class="text-sm text-gray-500">Registra la mercadería nueva que llega a una bodega; se suma al stock <b>nuevo</b>.</p>
+        </div>
 
-        {{-- 📥 FORMULARIO --}}
-        <div class="bg-white shadow rounded-lg p-6">
-            <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
-                📥 Registrar ingreso
+        <form method="POST" action="{{ route('admin.indumentarias.ingresos.store') }}"
+            x-data="movimientoIndumentaria({
+                catalogo: @js($catalogo),
+                stock: @js($stock),
+                ubicacion: @js(old('ubicacion_id', $ubicaciones->count() === 1 ? $ubicaciones->first()->id : '')),
+                items: @js(array_values(old('items', []))),
+            })"
+            x-on:submit="enviar($event)" class="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            @csrf
+
+            <h2 class="flex items-center gap-3 font-semibold text-gray-900">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><i class="fas fa-dolly"></i></span>
+                Nuevo ingreso
             </h2>
 
-            <form action="{{ route('admin.indumentarias.ingresos.store') }}" method="POST"
-                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                @csrf
+            @include('admin.indumentarias.partials.errores')
 
-                {{-- INDUMENTARIA --}}
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
-                    <label class="text-sm font-medium">Indumentaria</label>
-                    <select name="indumentaria_id" class="w-full rounded-lg border-gray-300 indumentaria-select">
-                        <option value="">👕 Indumentaria</option>
-                        @foreach ($indumentarias as $item)
-                            <option value="{{ $item->id }}">
-                                {{ $item->nombre }} ({{ $item->tipo }})
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-                {{-- BODEGA --}}
-                <div>
-                    <label class="text-sm font-medium">Bodega</label>
-                    <select name="ubicacion_id" class="w-full rounded-lg border-gray-300">
-                        <option value="">Seleccione</option>
+                    <label for="ubicacion_id" class="mb-1 block text-sm font-medium text-gray-700">Bodega que recibe <span class="text-rose-500">*</span></label>
+                    <select id="ubicacion_id" name="ubicacion_id" x-model="ubicacion" required
+                        @class(['w-full rounded-lg text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500', 'border-gray-300' => !$errors->has('ubicacion_id'), 'border-rose-400' => $errors->has('ubicacion_id')])>
+                        <option value="">Seleccione…</option>
                         @foreach ($ubicaciones as $u)
                             <option value="{{ $u->id }}">{{ $u->nombre }}</option>
                         @endforeach
                     </select>
                 </div>
-
-                {{-- CANTIDAD --}}
-                <div>
-                    <label class="text-sm font-medium">Cantidad</label>
-                    <input type="number" name="cantidad" min="1" class="w-full rounded-lg border-gray-300">
+                <div class="md:col-span-2">
+                    <label for="observacion" class="mb-1 block text-sm font-medium text-gray-700">Observación</label>
+                    <input id="observacion" type="text" name="observacion" maxlength="1000" value="{{ old('observacion') }}"
+                        placeholder="Ej. factura, proveedor o guía de remisión"
+                        class="w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 </div>
-
-                {{-- OBSERVACIÓN --}}
-                <div>
-                    <label class="text-sm font-medium">Observación</label>
-                    <input type="text" name="observacion" class="w-full rounded-lg border-gray-300">
-                </div>
-
-                {{-- BOTÓN --}}
-                <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
-                    <button class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
-                        Registrar ingreso
-                    </button>
-                </div>
-            </form>
-        </div>
-
-        {{-- 📜 HISTORIAL --}}
-        <div class="bg-white shadow rounded-lg overflow-hidden">
-
-            <div class="p-6 border-b">
-                <h2 class="text-lg font-bold flex items-center gap-2">
-                    📜 Historial de ingresos
-                </h2>
             </div>
 
-            {{-- 📱 MOBILE: CARDS --}}
-            <div class="block lg:hidden divide-y">
-                @forelse ($ingresos as $i)
-                    <div class="p-4 space-y-2">
-                        <div class="text-xs text-gray-500">
-                            {{ $i->created_at->format('d/m/Y H:i') }}
-                        </div>
+            @include('admin.indumentarias.partials.lineas')
 
-                        <div class="font-semibold">
-                            👕 {{ $i->indumentaria->nombre }}
-                        </div>
+            @include('admin.indumentarias.partials.pie-formulario', ['texto' => 'Registrar ingreso', 'icono' => 'fa-dolly'])
+        </form>
 
-                        <div class="text-sm text-gray-600">
-                            📍 {{ $i->ubicacion->nombre }}
-                        </div>
-
-                        <div class="flex justify-between items-center">
-                            <span class="text-green-600 font-bold">
-                                +{{ $i->cantidad }}
-                            </span>
-                            <span class="text-xs text-gray-500">
-                                {{ $i->user->name ?? '—' }}
-                            </span>
-                        </div>
-                    </div>
-                @empty
-                    <div class="p-6 text-center text-gray-500">
-                        Sin ingresos registrados
-                    </div>
-                @endforelse
-            </div>
-
-            {{-- 💻 DESKTOP: TABLA --}}
-            <div class="hidden lg:block overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-gray-100">
-                        <tr>
-                            <th class="px-4 py-2">Fecha</th>
-                            <th class="px-4 py-2">Indumentaria</th>
-                            <th class="px-4 py-2">Bodega</th>
-                            <th class="px-4 py-2 text-right">Cantidad</th>
-                            <th class="px-4 py-2">Usuario</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse ($ingresos as $i)
-                            <tr class="border-t hover:bg-gray-50">
-                                <td class="px-4 py-2">
-                                    {{ $i->created_at->format('d/m/Y H:i') }}
-                                </td>
-                                <td class="px-4 py-2">
-                                    {{ $i->indumentaria->nombre }}
-                                </td>
-                                <td class="px-4 py-2">
-                                    {{ $i->ubicacion->nombre }}
-                                </td>
-                                <td class="px-4 py-2 text-right font-bold text-green-600">
-                                    +{{ $i->cantidad }}
-                                </td>
-                                <td class="px-4 py-2">
-                                    {{ $i->user->name ?? '—' }}
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="py-6 text-center text-gray-500">
-                                    Sin ingresos registrados
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            {{-- PAGINACIÓN --}}
-            <div class="p-4 border-t">
-                {{ $ingresos->links() }}
-            </div>
-        </div>
-
+        @livewire('ingresos-indumentaria-index')
     </div>
-
-    @push('js')
-        <script>
-               let index = 1;
-
-            function initIndumentariaSelect(el) {
-                new TomSelect(el, {
-                    placeholder: '🔍 Buscar indumentaria...',
-                    allowEmptyOption: true,
-                    searchField: ['text'],
-                    maxOptions: 100,
-                });
-            }
-
-            // inicializar el primero
-            document.querySelectorAll('.indumentaria-select').forEach(initIndumentariaSelect);
-        </script>
-    @endpush
 </x-admin-layout>

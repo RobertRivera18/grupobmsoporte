@@ -3,145 +3,75 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\EntregaIndumentariaRequest;
 use App\Models\EntregaDetalleIndumentaria;
 use App\Models\EntregaIndumentaria;
-use App\Models\Indumentaria;
-use App\Models\InventarioIndumentaria;
-use App\Models\InventarioIndumentariaUsada;
-use App\Models\Ubicacion;
-use App\Models\User;
-use Illuminate\Http\Request;
+use App\Services\ActaIndumentariaService;
+use App\Services\StockIndumentariaService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EntregaIndumentariaController extends Controller
 {
- public function index()
-{
-    $user = auth()->user();
-    $quitoId = 2;
+    public function __construct(private StockIndumentariaService $stock) {}
 
-    $indumentarias = Indumentaria::query()
-        ->when($user->hasRole('operador2'), function ($query) use ($quitoId) {
-            $query->where(function ($q) use ($quitoId) {
-
-                // Inventario NUEVO
-                $q->whereHas('inventarios', function ($inv) use ($quitoId) {
-                    $inv->where('ubicacion_id', $quitoId)
-                        ->where('stock', '>', 0);
-                })
-
-                // O inventario USADO
-                ->orWhereHas('inventariosUsados', function ($inv) use ($quitoId) {
-                    $inv->where('ubicacion_id', $quitoId)
-                        ->where('stock', '>', 0);
-                });
-
-            });
-        })
-        ->orderBy('nombre')
-        ->get();
-
-    $ubicaciones = Ubicacion::query()
-        ->when($user->hasRole('operador2'), fn ($q) => $q->where('id', $quitoId))
-        ->orderBy('nombre')
-        ->get();
-
-    return view('admin.indumentarias.entregas.index', [
-        'ubicaciones'   => $ubicaciones,
-        'indumentarias' => $indumentarias,
-    ]);
-}
-
-
-
-
-    public function store(Request $request)
+    public function index(): View
     {
-        DB::beginTransaction();
+        return view('admin.indumentarias.entregas.index', $this->stock->datosFormulario());
+    }
 
-        $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'ubicacion_id' => 'required|exists:ubicaciones,id',
-            'fecha_entrega' => 'required|date',
-            'indumentarias' => 'required|array|min:1',
-            'indumentarias.*.id' => 'required|exists:indumentarias,id',
-            'indumentarias.*.tipo' => 'required|in:nuevo,usado',
-            'indumentarias.*.cantidad' => 'required|integer|min:1',
-        ]);
+    public function store(EntregaIndumentariaRequest $request): RedirectResponse
+    {
+        $datos = $request->validated();
 
-        $entrega = EntregaIndumentaria::create([
-            'user_id'       => $request->user_id,
-            'ubicacion_id'  => $request->ubicacion_id,
-            'fecha_entrega' => $request->fecha_entrega,
-            'observacion'   => $request->observacion,
-        ]);
-
-        foreach ($request->indumentarias as $item) {
-
-            // 👉 Obtener indumentaria (para el mensaje)
-            $indumentaria = \App\Models\Indumentaria::find($item['id']);
-            $tipoTexto = $item['tipo'] === 'nuevo' ? 'Nuevo' : 'Usado';
-
-            // 👉 Buscar inventario correcto
-            $inventario = $item['tipo'] === 'nuevo'
-                ? InventarioIndumentaria::where('indumentaria_id', $item['id'])
-                ->where('ubicacion_id', $request->ubicacion_id)
-                ->lockForUpdate()
-                ->first()
-                : InventarioIndumentariaUsada::where('indumentaria_id', $item['id'])
-                ->where('ubicacion_id', $request->ubicacion_id)
-                ->lockForUpdate()
-                ->first();
-
-            /* ===============================
-         * VALIDACIONES CLARAS
-         * =============================== */
-
-            // ❌ No existe inventario
-            if (!$inventario) {
-                DB::rollBack();
-                return back()->withInput()->with('swal', [
-                    'icon'  => 'error',
-                    'title' => 'Inventario inexistente',
-                    'text'  => "No existe inventario de {$indumentaria->nombre} ({$tipoTexto}) en esta bodega."
-                ]);
-            }
-
-            // ❌ Stock insuficiente
-            if ($inventario->stock < $item['cantidad']) {
-                DB::rollBack();
-                return back()->withInput()->with('swal', [
-                    'icon'  => 'error',
-                    'title' => 'Stock insuficiente',
-                    'text'  => "Stock insuficiente de {$indumentaria->nombre} ({$tipoTexto}). "
-                        . "Disponible: {$inventario->stock} | Solicitado: {$item['cantidad']}"
-                ]);
-            }
-
-            /* ===============================
-         * DESCONTAR STOCK
-         * =============================== */
-            $inventario->decrement('stock', $item['cantidad']);
-
-            /* ===============================
-         * GUARDAR DETALLE
-         * =============================== */
-            EntregaDetalleIndumentaria::create([
-                'entrega_id'      => $entrega->id,
-                'indumentaria_id' => $item['id'],
-                'cantidad'       => $item['cantidad'],
-                'tipo_inventario' => $item['tipo'],
+        $entrega = DB::transaction(function () use ($datos) {
+            $entrega = EntregaIndumentaria::create([
+                'user_id'       => $datos['user_id'],
+                'ubicacion_id'  => $datos['ubicacion_id'],
+                'fecha_entrega' => $datos['fecha_entrega'],
+                'observacion'   => $datos['observacion'] ?? null,
+                'es_historica'  => false,
             ]);
-        }
 
-        DB::commit();
+            foreach ($this->stock->consolidar($datos['items']) as $item) {
+                $this->stock->descontar($item['id'], $entrega->ubicacion_id, $item['tipo'], $item['cantidad']);
 
-        return redirect()->back()->with('swal', [
-            'icon'  => 'success',
-            'title' => 'Entrega registrada',
-            'text'  => 'La entrega se registró correctamente'
+                EntregaDetalleIndumentaria::create([
+                    'entrega_id'      => $entrega->id,
+                    'indumentaria_id' => $item['id'],
+                    'cantidad'        => $item['cantidad'],
+                    'tipo_inventario' => $item['tipo'],
+                ]);
+            }
+
+            return $entrega;
+        });
+
+        $entrega->load('empleado:id,name');
+
+        return redirect()->route('admin.indumentarias.entregas.index')->with('swal', [
+            'icon'              => 'success',
+            'title'             => 'Entrega registrada',
+            'html'              => 'Se entregaron <b>' . (int) collect($datos['items'])->sum('cantidad') . '</b> prenda(s) a <b>'
+                . e($entrega->empleado?->name) . '</b>.',
+            'confirmButtonColor' => '#4f46e5',
+            'footer'            => '<a href="' . route('admin.indumentarias.entregas.acta', $entrega) . '" class="font-medium text-indigo-600 hover:underline">'
+                . '<i class="fas fa-file-word"></i> Descargar acta de entrega</a>',
         ]);
     }
 
-    
+    public function acta(EntregaIndumentaria $entrega, ActaIndumentariaService $actas): BinaryFileResponse|RedirectResponse
+    {
+        abort_unless(EntregaIndumentaria::visiblesPara()->whereKey($entrega->id)->exists(), 403);
+
+        try {
+            return response()->download($actas->entrega($entrega))->deleteFileAfterSend();
+        } catch (\RuntimeException $e) {
+            report($e);
+
+            return back()->with('swal', ['icon' => 'error', 'title' => 'No se pudo generar el acta', 'text' => $e->getMessage()]);
+        }
+    }
 }

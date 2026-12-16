@@ -131,67 +131,36 @@ Route::resource('/incidentes', IncidenteController::class)
     ->names('admin.incidentes');
 
 
+Route::get('/indumentarias/exportar', [IndumentariaController::class, 'exportar'])
+    ->name('admin.indumentarias.exportar');
+
+// La eliminación se realiza desde el componente Livewire Admin\IndumentariaIndex.
 Route::resource('/indumentarias', IndumentariaController::class)
-    ->except('show')
+    ->except(['show', 'destroy'])
     ->names('admin.indumentarias');
 
 
-//Ruta para ingresos 
-Route::prefix('indumentarias')->group(function () {
-    Route::get('/ingresos', [IngresoIndumentariaController::class, 'index'])
-        ->name('admin.indumentarias.ingresos.index');
-    Route::post('/ingresos', [IngresoIndumentariaController::class, 'store'])
-        ->name('admin.indumentarias.ingresos.store');
+// Movimientos de indumentaria
+Route::prefix('indumentarias')->name('admin.indumentarias.')->group(function () {
+    Route::get('/ingresos', [IngresoIndumentariaController::class, 'index'])->name('ingresos.index');
+    Route::post('/ingresos', [IngresoIndumentariaController::class, 'store'])->name('ingresos.store');
+
+    Route::middleware('can:Gestion de Articulos')->group(function () {
+        Route::get('/entregas', [EntregaIndumentariaController::class, 'index'])->name('entregas.index');
+        Route::post('/entregas', [EntregaIndumentariaController::class, 'store'])->name('entregas.store');
+        Route::get('/entregas/{entrega}/acta', [EntregaIndumentariaController::class, 'acta'])->name('entregas.acta');
+
+        Route::get('/devoluciones', [DevolucionIndumentariaController::class, 'index'])->name('devoluciones.index');
+        Route::post('/devoluciones', [DevolucionIndumentariaController::class, 'store'])->name('devoluciones.store');
+        Route::get('/devoluciones/{devolucion}/acta', [DevolucionIndumentariaController::class, 'acta'])->name('devoluciones.acta');
+        Route::get('/devoluciones/pendientes/{user}', [DevolucionIndumentariaController::class, 'pendientes'])->name('devoluciones.pendientes');
+
+        Route::get('/traslados', [TrasladosController::class, 'index'])->name('traslados.index');
+        Route::post('/traslados', [TrasladosController::class, 'store'])->name('traslados.store');
+
+        Route::get('/kardex', [KardexIndumentariaController::class, 'index'])->name('kardex.index');
+    });
 });
-
-
-//Ruta para Entregas 
-Route::prefix('indumentarias')->group(function () {
-    Route::get('/entregas', [EntregaIndumentariaController::class, 'index'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.entregas.index');
-
-    Route::post('/entregas', [EntregaIndumentariaController::class, 'store'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.entregas.store');
-});
-
-//Ruta para Devoluciones 
-
-Route::prefix('indumentarias')->group(function () {
-    Route::get('/devoluciones', [DevolucionIndumentariaController::class, 'index'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.devoluciones.index');
-
-    Route::post('/devoluciones', [DevolucionIndumentariaController::class, 'store'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.devoluciones.store');
-});
-
-
-//Ruta para traslados 
-Route::prefix('indumentarias')->group(function () {
-    Route::get('/traslados', [TrasladosController::class, 'index'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.traslados.index');
-
-    Route::post('/traslados', [TrasladosController::class, 'store'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.traslados.store');
-});
-
-// Ruta para Kárdex
-Route::prefix('indumentarias')->group(function () {
-    Route::get('/kardex', [KardexIndumentariaController::class, 'index'])
-        ->middleware(['can:Gestion de Articulos'])
-        ->name('admin.indumentarias.kardex.index');
-});
-
-
-Route::get(
-    '/indumentarias/devoluciones/empleado/{user}',
-    [EntregaIndumentariaController::class, 'entregasPorEmpleado']
-)->name('admin.indumentarias.devoluciones.entregas.empleado');
 
 
 Route::get('calendar', [CalendarController::class, 'index'])

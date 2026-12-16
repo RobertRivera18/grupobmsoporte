@@ -3,247 +3,191 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\IndumentariaRequest;
 use App\Models\Indumentaria;
 use App\Models\InventarioIndumentaria;
 use App\Models\InventarioIndumentariaUsada;
 use App\Models\Ubicacion;
-use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use App\Services\ExportIndumentariaService;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
+/**
+ * Catálogo de indumentaria. El listado y la eliminación viven en el
+ * componente Livewire Admin\IndumentariaIndex.
+ */
 class IndumentariaController extends Controller
 {
-    public function index()
+    public function index(): View
     {
-        return view('admin.indumentarias.index', [
-            'empleados' => User::orderBy('name')->get(),
-            'ubicaciones' => Ubicacion::orderBy('nombre')->get(),
-            'indumentarias' => Indumentaria::orderBy('nombre')->get(),
-        ]);
-    }
-    public function create()
-    {
-        $ubicaciones = Ubicacion::all();
-        return view('admin.indumentarias.create', compact('ubicaciones'));
+        Gate::authorize('viewAny', Indumentaria::class);
+
+        return view('admin.indumentarias.index');
     }
 
-
-
-    public function store(Request $request)
+    /** Excel del inventario: una pestaña por bodega, con imagen de cada prenda. */
+    public function exportar(ExportIndumentariaService $export): StreamedResponse
     {
-        $user = auth()->user();
+        Gate::authorize('viewAny', Indumentaria::class);
 
-        $rules = [
-            'nombre' => 'required|string|max:255',
-            'tipo' => 'required|string',
-            'color' => 'nullable|string',
-            'talla' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
-            'ubicaciones' => 'required|array',
-            'ubicaciones.*' => 'exists:ubicaciones,id',
+        $writer = new Xlsx($export->generar(auth()->user()));
+
+        return response()->streamDownload(
+            fn () => $writer->save('php://output'),
+            'inventario_indumentaria_' . now()->format('Y-m-d_His') . '.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
+    }
+
+        public function create(): View
+    {
+        Gate::authorize('create', Indumentaria::class);
+
+        return view('admin.indumentarias.create', $this->datosFormulario(new Indumentaria));
+    }
+
+    public function store(IndumentariaRequest $request): RedirectResponse
+    {
+        $indumentaria = new Indumentaria($request->safe()->only(['nombre', 'tipo', 'color', 'talla']));
+
+        $this->guardar($request, $indumentaria);
+
+        return $this->redirigirConExito("«{$indumentaria->nombre}» se registró correctamente.");
+    }
+
+    public function edit(Indumentaria $indumentaria): View
+    {
+        Gate::authorize('update', $indumentaria);
+
+        $indumentaria->load(['inventarios', 'inventariosUsados']);
+
+        return view('admin.indumentarias.edit', $this->datosFormulario($indumentaria));
+    }
+
+    public function update(IndumentariaRequest $request, Indumentaria $indumentaria): RedirectResponse
+    {
+        $indumentaria->fill($request->safe()->only(['nombre', 'tipo', 'color', 'talla']));
+
+        $this->guardar($request, $indumentaria);
+
+        return $this->redirigirConExito("«{$indumentaria->nombre}» se actualizó correctamente.");
+    }
+
+    /* ------------------------------------------------------------------
+     |  Helpers
+     * ------------------------------------------------------------------ */
+
+    /** Datos compartidos por las vistas de crear y editar. */
+    private function datosFormulario(Indumentaria $indumentaria): array
+    {
+        $stockNuevo = $indumentaria->exists ? $indumentaria->inventarios->pluck('stock', 'ubicacion_id') : collect();
+        $stockUsado = $indumentaria->exists ? $indumentaria->inventariosUsados->pluck('stock', 'ubicacion_id') : collect();
+
+        return [
+            'indumentaria'   => $indumentaria,
+            'ubicaciones'    => Ubicacion::visiblesPara()->orderBy('nombre')->get(['id', 'nombre']),
+            'tipos'          => Indumentaria::TIPOS,
+            'tallasPorTipo'  => Indumentaria::tallasPorTipo(),
+            'colores'        => Indumentaria::whereNotNull('color')->where('color', '!=', '')
+                ->distinct()->orderBy('color')->pluck('color'),
+            'stockNuevo'     => $stockNuevo,
+            'stockUsado'     => $stockUsado,
+            'seleccionadas'  => $stockNuevo->keys()->merge($stockUsado->keys())->unique()->values(),
+            'puedeEditarStock' => auth()->user()->can('editarStock', Indumentaria::class),
         ];
-
-        if ($user->hasRole('Admin')) {
-            $rules['stock_nuevo'] = 'nullable|array';
-            $rules['stock_usado'] = 'nullable|array';
-        }
-
-        $request->validate($rules);
-
-        // Guardar imagen
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')
-                ->store('indumentarias', 'public');
-        }
-
-        // Crear indumentaria
-        $indumentaria = Indumentaria::create([
-            'nombre' => $request->nombre,
-            'tipo'   => $request->tipo,
-            'color'  => $request->color,
-            'talla'  => $request->talla,
-            'image'  => $imagePath,
-        ]);
-
-        // Crear inventario por bodega
-        foreach ($request->ubicaciones as $ubicacionId) {
-
-            if ($user->hasRole('Admin')) {
-
-                $nuevo = $request->stock_nuevo[$ubicacionId] ?? 0;
-                $usado = $request->stock_usado[$ubicacionId] ?? 0;
-
-                if ($nuevo > 0) {
-                    InventarioIndumentaria::create([
-                        'indumentaria_id' => $indumentaria->id,
-                        'ubicacion_id'    => $ubicacionId,
-                        'stock'           => $nuevo,
-                    ]);
-                }
-
-                if ($usado > 0) {
-                    InventarioIndumentariaUsada::create([
-                        'indumentaria_id' => $indumentaria->id,
-                        'ubicacion_id'    => $ubicacionId,
-                        'stock'           => $usado,
-                    ]);
-                }
-            } else {
-
-                // Usuario normal → solo nuevo con stock 0
-                InventarioIndumentaria::create([
-                    'indumentaria_id' => $indumentaria->id,
-                    'ubicacion_id'    => $ubicacionId,
-                    'stock'           => 0,
-                ]);
-            }
-        }
-
-        session()->flash('swal', [
-            'icon' => 'success',
-            'title' => '¡Bien hecho!',
-            'text' => 'Indumentaria creada con éxito',
-            'toast' => true,
-            'timer' => 3000,
-            'showConfirmButton' => false
-        ]);
-
-        return redirect()->route('admin.indumentarias.index');
-    }
-    public function edit(Indumentaria $indumentaria)
-    {
-        $indumentaria->load([
-            'inventarios',
-            'inventariosUsados'
-        ]);
-        $ubicaciones = Ubicacion::orderBy('nombre')->get();
-
-        return view('admin.indumentarias.edit', compact('indumentaria', 'ubicaciones'));
     }
 
-
-    public function update(Request $request, Indumentaria $indumentaria)
+    /** Persiste la prenda, su imagen y su inventario en una sola transacción. */
+    private function guardar(IndumentariaRequest $request, Indumentaria $indumentaria): void
     {
-        $user = auth()->user();
+        $imagenAnterior = $indumentaria->image;
+        $imagenNueva = $request->hasFile('image')
+            ? $request->file('image')->store(Indumentaria::CARPETA_IMAGENES, 'public')
+            : null;
 
-        $rules = [
-            'nombre' => 'required|string|max:255',
-            'tipo' => 'required|string',
-            'color' => 'nullable|string',
-            'talla' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
-            'ubicaciones' => 'required|array',
-            'ubicaciones.*' => 'exists:ubicaciones,id',
-        ];
-
-        if ($user->hasRole('Admin')) {
-            $rules['stock_nuevo'] = 'nullable|array';
-            $rules['stock_usado'] = 'nullable|array';
+        if ($imagenNueva) {
+            $indumentaria->image = $imagenNueva;
+        } elseif ($request->boolean('quitar_imagen')) {
+            $indumentaria->image = null;
         }
 
-        $request->validate($rules);
-
-  
-
-        if ($request->hasFile('image')) {
-
-            // Eliminar imagen anterior
-            if ($indumentaria->image && file_exists(public_path($indumentaria->image))) {
-                unlink(public_path($indumentaria->image));
+        try {
+            DB::transaction(function () use ($request, $indumentaria) {
+                $indumentaria->save();
+                $this->sincronizarInventario($request, $indumentaria);
+            });
+        } catch (\Throwable $e) {
+            // No dejar archivos huérfanos si falla el guardado.
+            if ($imagenNueva) {
+                (new Indumentaria(['image' => $imagenNueva]))->eliminarImagen();
             }
-
-            $image = $request->file('image');
-            $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-
-            $image->move(public_path('indumentarias'), $fileName);
-
-            $indumentaria->image = 'indumentarias/' . $fileName;
+            throw $e;
         }
 
-        /*
-    |--------------------------------------------------------------------------
-    | 👕 2️⃣ ACTUALIZAR DATOS
-    |--------------------------------------------------------------------------
-    */
-
-        $indumentaria->update([
-            'nombre' => $request->nombre,
-            'tipo'   => $request->tipo,
-            'color'  => $request->color,
-            'talla'  => $request->talla,
-            'image'  => $indumentaria->image,
-        ]);
-
-        /*
-    |--------------------------------------------------------------------------
-    | 📦 3️⃣ SINCRONIZAR INVENTARIO
-    |--------------------------------------------------------------------------
-    */
-
-        // Eliminar inventarios que ya no estén seleccionados
-        InventarioIndumentaria::where('indumentaria_id', $indumentaria->id)
-            ->whereNotIn('ubicacion_id', $request->ubicaciones)
-            ->delete();
-
-        InventarioIndumentariaUsada::where('indumentaria_id', $indumentaria->id)
-            ->whereNotIn('ubicacion_id', $request->ubicaciones)
-            ->delete();
-
-        foreach ($request->ubicaciones as $ubicacionId) {
-
-            if ($user->hasRole('Admin')) {
-
-                $nuevo = $request->stock_nuevo[$ubicacionId] ?? 0;
-                $usado = $request->stock_usado[$ubicacionId] ?? 0;
-
-                InventarioIndumentaria::updateOrCreate(
-                    [
-                        'indumentaria_id' => $indumentaria->id,
-                        'ubicacion_id'    => $ubicacionId,
-                    ],
-                    [
-                        'stock' => $nuevo,
-                    ]
-                );
-
-                InventarioIndumentariaUsada::updateOrCreate(
-                    [
-                        'indumentaria_id' => $indumentaria->id,
-                        'ubicacion_id'    => $ubicacionId,
-                    ],
-                    [
-                        'stock' => $usado,
-                    ]
-                );
-            } else {
-
-                InventarioIndumentaria::updateOrCreate(
-                    [
-                        'indumentaria_id' => $indumentaria->id,
-                        'ubicacion_id'    => $ubicacionId,
-                    ],
-                    [
-                        'stock' => 0,
-                    ]
-                );
-            }
+        // Ya guardado: se borra la imagen reemplazada o quitada.
+        if ($imagenAnterior && $imagenAnterior !== $indumentaria->image) {
+            (new Indumentaria(['image' => $imagenAnterior]))->eliminarImagen();
         }
-
-        session()->flash('swal', [
-            'icon' => 'success',
-            'title' => '¡Bien hecho!',
-            'text' => 'Indumentaria actualizada con éxito',
-            'toast' => true,
-            'timer' => 3000,
-            'showConfirmButton' => false
-        ]);
-
-        return redirect()->route('admin.indumentarias.index');
     }
 
-    public function destroy(Indumentaria $indumentaria)
+    /**
+     * Sincroniza el inventario solo en las bodegas a las que el usuario tiene
+     * acceso (operador2 nunca toca bodegas fuera de Quito).
+     *  - Bodega quitada: se borra su inventario (la request ya validó que no tenga stock).
+     *  - Admin: fija el stock nuevo/usado indicado.
+     *  - Resto: solo asigna la bodega (stock 0) sin tocar el stock existente.
+     */
+    private function sincronizarInventario(IndumentariaRequest $request, Indumentaria $indumentaria): void
     {
-        $indumentaria->delete();
+        $seleccionadas = $request->validated('ubicaciones');
+        $quitadas = array_diff($request->ubicacionesPermitidas(), $seleccionadas);
+
+        if ($quitadas) {
+            InventarioIndumentaria::where('indumentaria_id', $indumentaria->id)->whereIn('ubicacion_id', $quitadas)->delete();
+            InventarioIndumentariaUsada::where('indumentaria_id', $indumentaria->id)->whereIn('ubicacion_id', $quitadas)->delete();
+        }
+
+        $puedeEditarStock = $request->puedeEditarStock();
+
+        foreach ($seleccionadas as $ubicacionId) {
+            $clave = ['indumentaria_id' => $indumentaria->id, 'ubicacion_id' => $ubicacionId];
+
+            if (!$puedeEditarStock) {
+                InventarioIndumentaria::firstOrCreate($clave, ['stock' => 0]);
+                continue;
+            }
+
+            // El registro de stock nuevo marca la bodega como asignada, aunque sea 0.
+            InventarioIndumentaria::updateOrCreate($clave, [
+                'stock' => (int) $request->input("stock_nuevo.{$ubicacionId}", 0),
+            ]);
+
+            $usado = (int) $request->input("stock_usado.{$ubicacionId}", 0);
+            $usadoExistente = InventarioIndumentariaUsada::where($clave)->first();
+
+            if ($usadoExistente) {
+                $usadoExistente->update(['stock' => $usado]);
+            } elseif ($usado > 0) {
+                InventarioIndumentariaUsada::create($clave + ['stock' => $usado]);
+            }
+        }
+    }
+
+    private function redirigirConExito(string $texto): RedirectResponse
+    {
+        return redirect()->route('admin.indumentarias.index')->with('swal', [
+            'icon'              => 'success',
+            'title'             => '¡Listo!',
+            'text'              => $texto,
+            'toast'             => true,
+            'position'          => 'top-end',
+            'timer'             => 3000,
+            'timerProgressBar'  => true,
+            'showConfirmButton' => false,
+        ]);
     }
 }

@@ -16,6 +16,10 @@ class TraspasoIndumentaria extends Model
         'observacion'
     ];
 
+    protected $casts = [
+        'fecha' => 'date',
+    ];
+
     public function origen()
     {
         return $this->belongsTo(Ubicacion::class, 'ubicacion_origen_id');

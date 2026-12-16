@@ -1,68 +1,72 @@
-<div class="max-w-7xl mx-auto space-y-6">
-
-    <div class="bg-white shadow rounded-lg p-6 mt-6">
-
-        <h3 class="font-bold text-lg mb-4">📦 Historial de Traspasos</h3>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left text-gray-600">
-                <thead class="bg-gray-100 text-xs uppercase">
-                    <tr>
-                        <th class="px-4 py-2">Fecha</th>
-                        <th class="px-4 py-2">Origen</th>
-                        <th class="px-4 py-2">Destino</th>
-                        <th class="px-4 py-2">Detalle</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($traspasos as $traspaso)
-                        <tr class="border-b">
-                            <td class="px-4 py-2">
-                                {{ \Carbon\Carbon::parse($traspaso->fecha)->format('d/m/Y') }}
-                            </td>
-
-                            <td class="px-4 py-2 font-semibold">
-                                {{ $traspaso->origen->nombre }}
-                            </td>
-
-                            <td class="px-4 py-2 font-semibold">
-                                {{ $traspaso->destino->nombre }}
-                            </td>
-
-                            <td class="px-4 py-2">
-                                <ul class="space-y-1">
-                                    @foreach ($traspaso->detalles as $detalle)
-                                        <li class="flex justify-between">
-                                            <span>
-                                                👕 {{ $detalle->indumentaria->nombre }}
-                                                ({{ $detalle->cantidad }})
-                                            </span>
-
-                                            <span
-                                                class="text-xs px-2 py-1 rounded
-                                            {{ $detalle->tipo_inventario === 'nuevo' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700' }}">
-                                                {{ ucfirst($detalle->tipo_inventario) }}
-                                            </span>
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="4" class="px-4 py-4 text-center text-gray-500">
-                                No existen traspasos registrados
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="mt-4">
-            {{ $traspasos->links() }}
-        </div>
-
+<section class="rounded-2xl border border-gray-100 bg-white shadow-sm">
+    <div class="border-b border-gray-100 p-5">
+        <h2 class="font-semibold text-gray-900">Historial de traslados</h2>
+        <p class="text-xs text-gray-500"><span class="font-semibold tabular-nums text-gray-700">{{ number_format($traspasos->total()) }}</span> traslado(s)</p>
     </div>
 
-</div>
+    @include('admin.indumentarias.partials.filtros-historial', [
+        'placeholder' => 'Prenda u observación…',
+        'ubicaciones' => $this->ubicaciones,
+    ])
+
+    <div class="relative overflow-x-auto">
+        @include('admin.indumentarias.partials.cargando')
+
+        <table class="w-full text-left text-sm text-gray-600">
+            <thead class="bg-gray-50/70 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <tr>
+                    <th class="px-4 py-3">Fecha</th>
+                    <th class="px-4 py-3">Ruta</th>
+                    <th class="px-4 py-3">Prendas</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+                @forelse ($traspasos as $t)
+                    <tr wire:key="traspaso-{{ $t->id }}" class="align-top transition-colors hover:bg-gray-50/60">
+                        <td class="whitespace-nowrap px-4 py-3">
+                            <p class="font-medium text-gray-900">{{ $t->fecha?->format('d/m/Y') }}</p>
+                            <p class="text-xs text-gray-400">#{{ $t->id }}</p>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span class="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700">{{ $t->origen?->nombre ?? '—' }}</span>
+                                <i class="fas fa-arrow-right text-[10px] text-gray-400"></i>
+                                <span class="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-700">{{ $t->destino?->nombre ?? '—' }}</span>
+                            </div>
+                            @if ($t->observacion)
+                                <p class="mt-1 text-xs italic text-gray-500">{{ \Illuminate\Support\Str::limit($t->observacion, 80) }}</p>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3">
+                            <ul class="space-y-1">
+                                @foreach ($t->detalles as $d)
+                                    <li class="flex items-center gap-2 text-xs">
+                                        <span class="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-indigo-50 px-1.5 font-semibold tabular-nums text-indigo-700">{{ $d->cantidad }}</span>
+                                        <span class="text-gray-700">{{ $d->indumentaria?->nombre ?? 'Prenda eliminada' }}</span>
+                                        @if ($d->indumentaria?->talla)
+                                            <span class="rounded border border-gray-200 px-1 text-[10px] font-semibold text-gray-600">{{ $d->indumentaria->talla }}</span>
+                                        @endif
+                                        <span @class(['rounded px-1.5 py-0.5 text-[10px] font-semibold', 'bg-sky-50 text-sky-700' => $d->tipo_inventario === 'nuevo', 'bg-amber-50 text-amber-700' => $d->tipo_inventario !== 'nuevo'])>
+                                            {{ $d->tipo_inventario === 'nuevo' ? 'Nuevo' : 'Usado' }}
+                                        </span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3" class="px-6 py-12 text-center text-gray-400">
+                            <i class="fas fa-truck-ramp-box mb-2 text-3xl"></i>
+                            <p class="text-sm">{{ $hayFiltros ? 'No hay traslados con esos filtros.' : 'Aún no hay traslados registrados.' }}</p>
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    @if ($traspasos->hasPages())
+        <div class="rounded-b-2xl border-t border-gray-100 bg-gray-50/50 px-4 py-3">{{ $traspasos->links() }}</div>
+    @endif
+</section>

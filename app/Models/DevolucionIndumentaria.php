@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class DevolucionIndumentaria extends Model
@@ -12,37 +13,34 @@ class DevolucionIndumentaria extends Model
         'user_id',
         'ubicacion_id',
         'fecha_devolucion',
-        'estado_uniforme',
         'observacion',
         'es_historica',
     ];
+
+    protected $casts = [
+        'fecha_devolucion' => 'date',
+        'es_historica'     => 'boolean',
+    ];
+
     public function usuario()
     {
-        return $this->belongsTo(
-            User::class,
-            'user_id'
-        );
+        return $this->belongsTo(User::class, 'user_id');
     }
 
-    /**
-     * Relación: devolución ocurre en una ubicación
-     */
     public function ubicacion()
     {
-        return $this->belongsTo(
-            Ubicacion::class,
-            'ubicacion_id'
-        );
+        return $this->belongsTo(Ubicacion::class, 'ubicacion_id');
     }
 
-    /**
-     * Relación: detalles de indumentaria devuelta
-     */
     public function detalles()
     {
-        return $this->hasMany(
-            DevolucionDetalleIndumentaria::class,
-            'devolucion_id'
-        );
+        return $this->hasMany(DevolucionDetalleIndumentaria::class, 'devolucion_id');
+    }
+
+    /** Restringe a las bodegas visibles del usuario (operador2 → Quito). */
+    public function scopeVisiblesPara(Builder $query, ?User $user = null): Builder
+    {
+        return $query->when(Ubicacion::restringidaAQuito($user),
+            fn (Builder $q) => $q->where('ubicacion_id', Ubicacion::quitoId() ?? 0));
     }
 }

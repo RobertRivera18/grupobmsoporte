@@ -1,166 +1,83 @@
-<x-admin-layout>
+<x-admin-layout :breadcrumbs="[
+    ['name' => 'Home', 'url' => route('admin.dashboard')],
+    ['name' => 'Indumentaria', 'url' => route('admin.indumentarias.index')],
+    ['name' => 'Traslados'],
+]">
 
-    @push('css')
-        
-    @endpush
-    <div class="max-w-6xl mx-auto space-y-6">
+    @include('admin.indumentarias.partials.nav')
+    @include('admin.indumentarias.partials.movimiento-script')
 
-        {{-- MENSAJES --}}
-        @if (session('swal'))
-            <script>
-                Swal.fire(@json(session('swal')))
-            </script>
-        @endif
+    @php
+        $select = 'w-full rounded-lg text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500';
+    @endphp
 
-        <div class="bg-white shadow rounded-lg p-6">
-            <h2 class="font-bold text-lg mb-4">🚚 Traspaso de Indumentaria</h2>
-
-            <form method="POST" action="{{ route('admin.indumentarias.traslados.store') }}">
-                @csrf
-
-                {{-- CABECERA --}}
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-
-                    {{-- ORIGEN --}}
-                    <select name="ubicacion_origen_id" class="rounded border-gray-300" required>
-                        <option value="">🏭 Origen</option>
-                        @foreach ($ubicaciones as $u)
-                            <option value="{{ $u->id }}">{{ $u->nombre }}</option>
-                        @endforeach
-                    </select>
-
-                    {{-- DESTINO --}}
-                    <select name="ubicacion_destino_id" class="rounded border-gray-300" required>
-                        <option value="">🏬 Destino</option>
-                        @foreach ($ubicaciones as $u)
-                            <option value="{{ $u->id }}">{{ $u->nombre }}</option>
-                        @endforeach
-                    </select>
-
-                    {{-- FECHA --}}
-                    <input type="date" name="fecha" class="rounded border-gray-300" value="{{ date('Y-m-d') }}"
-                        required>
-                </div>
-
-                {{-- DETALLE --}}
-                <div id="items" class="space-y-3">
-
-                    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 item-row">
-
-                        {{-- INDUMENTARIA --}}
-                        <select name="items[0][indumentaria_id]" class="rounded border-gray-300 indumentaria-select" required>
-                            <option value="">👕 Indumentaria</option>
-                            @foreach ($indumentarias as $i)
-                                <option value="{{ $i->id }}">{{ $i->nombre }}</option>
-                            @endforeach
-                        </select>
-
-                        {{-- TIPO INVENTARIO --}}
-                        <select name="items[0][tipo]" class="rounded border-gray-300" required>
-                            <option value="">📦 Inventario</option>
-                            <option value="nuevo">🆕 Nuevo</option>
-                            <option value="usado">♻️ Usado</option>
-                        </select>
-
-                        {{-- CANTIDAD --}}
-                        <input type="number" name="items[0][cantidad]" min="1" class="rounded border-gray-300"
-                            placeholder="Cantidad" required>
-
-                        <div></div>
-                    </div>
-                </div>
-
-                {{-- AGREGAR ITEM --}}
-                <button type="button" onclick="addItem()" class="text-blue-600 text-sm mt-4">
-                    ➕ Agregar otra indumentaria
-                </button>
-
-                {{-- OBSERVACIÓN --}}
-                <textarea name="observacion" rows="2" class="w-full mt-4 rounded border-gray-300"
-                    placeholder="Observación (opcional)"></textarea>
-
-                {{-- SUBMIT --}}
-                <div class="mt-6 flex justify-end">
-                    <button class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg">
-                        🚚 Registrar traspaso
-                    </button>
-                </div>
-
-            </form>
+    <div class="space-y-5">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">Traslados entre bodegas</h1>
+            <p class="text-sm text-gray-500">Mueve stock nuevo o usado de una bodega a otra; cada prenda conserva su tipo de inventario.</p>
         </div>
 
-        {{-- HISTORIAL --}}
-        @livewire('traspasos-indumentaria-index')
+        <form method="POST" action="{{ route('admin.indumentarias.traslados.store') }}"
+            x-data="movimientoIndumentaria({
+                catalogo: @js($catalogo),
+                stock: @js($stock),
+                ubicacion: @js(old('ubicacion_origen_id', $ubicaciones->count() === 1 ? $ubicaciones->first()->id : '')),
+                items: @js(array_values(old('items', []))),
+                validarStock: true,
+                conTipo: true,
+            })"
+            x-on:submit="enviar($event)" class="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            @csrf
 
-    </div>
+            <h2 class="flex items-center gap-3 font-semibold text-gray-900">
+                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><i class="fas fa-truck-ramp-box"></i></span>
+                Nuevo traslado
+            </h2>
 
-    {{-- SCRIPT --}}
-    @push('js')
-        <script>
-            let index = 1;
+            @include('admin.indumentarias.partials.errores')
 
-            function initIndumentariaSelect(el) {
-                new TomSelect(el, {
-                    placeholder: '🔍 Buscar indumentaria...',
-                    allowEmptyOption: true,
-                    searchField: ['text'],
-                    maxOptions: 100,
-                });
-            }
-
-            // inicializar el primero
-            document.querySelectorAll('.indumentaria-select').forEach(initIndumentariaSelect);
-
-            function addItem() {
-                const html = `
-                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-center item-row mt-2">
-
-                    <select name="indumentarias[${index}][id]"
-                            class="rounded border-gray-300 indumentaria-select"
-                            required>
-                        <option value="">👕 Buscar indumentaria...</option>
-                        @foreach ($indumentarias as $i)
-                            <option value="{{ $i->id }}">
-                                {{ $i->nombre }} @if ($i->talla) - {{ $i->talla }} @endif
-                            </option>
+            <div class="grid grid-cols-1 items-end gap-4 md:grid-cols-12" x-data="{ destino: @js((string) old('ubicacion_destino_id', '')) }">
+                <div class="md:col-span-4">
+                    <label for="origen" class="mb-1 block text-sm font-medium text-gray-700">Origen <span class="text-rose-500">*</span></label>
+                    <select id="origen" name="ubicacion_origen_id" x-model="ubicacion" required
+                        x-on:change="if (destino === ubicacion) destino = ''"
+                        @class([$select, 'border-gray-300' => !$errors->has('ubicacion_origen_id'), 'border-rose-400' => $errors->has('ubicacion_origen_id')])>
+                        <option value="">Seleccione…</option>
+                        @foreach ($ubicaciones as $u)
+                            <option value="{{ $u->id }}">{{ $u->nombre }}</option>
                         @endforeach
                     </select>
-
-                    <select name="indumentarias[${index}][tipo]"
-                            class="rounded border-gray-300"
-                            required>
-                        <option value="">📦 Tipo</option>
-                        <option value="nuevo">🆕 Nuevo</option>
-                        <option value="usado">♻️ Usado</option>
-                    </select>
-
-                    <input type="number"
-                           name="indumentarias[${index}][cantidad]"
-                           min="1"
-                           class="rounded border-gray-300"
-                           placeholder="Cantidad"
-                           required>
-
-                    <button type="button"
-                            onclick="removeItem(this)"
-                            class="text-red-600 text-xl">
-                        🗑️
-                    </button>
                 </div>
-            `;
+                <div class="hidden justify-center pb-2 text-gray-400 md:col-span-1 md:flex"><i class="fas fa-arrow-right"></i></div>
+                <div class="md:col-span-4">
+                    <label for="destino" class="mb-1 block text-sm font-medium text-gray-700">Destino <span class="text-rose-500">*</span></label>
+                    <select id="destino" name="ubicacion_destino_id" x-model="destino" required
+                        @class([$select, 'border-gray-300' => !$errors->has('ubicacion_destino_id'), 'border-rose-400' => $errors->has('ubicacion_destino_id')])>
+                        <option value="">Seleccione…</option>
+                        @foreach ($destinos as $u)
+                            <option value="{{ $u->id }}" :disabled="ubicacion === '{{ $u->id }}'">{{ $u->nombre }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="md:col-span-3">
+                    <label for="fecha" class="mb-1 block text-sm font-medium text-gray-700">Fecha <span class="text-rose-500">*</span></label>
+                    <input id="fecha" type="date" name="fecha" required max="{{ now()->toDateString() }}"
+                        value="{{ old('fecha', now()->toDateString()) }}"
+                        @class([$select, 'border-gray-300' => !$errors->has('fecha'), 'border-rose-400' => $errors->has('fecha')])>
+                </div>
+            </div>
 
-                document.getElementById('items').insertAdjacentHTML('beforeend', html);
+            @include('admin.indumentarias.partials.lineas', ['conTipo' => true, 'conStock' => true])
 
-                const selects = document.querySelectorAll('.indumentaria-select');
-                initIndumentariaSelect(selects[selects.length - 1]);
+            <div>
+                <label for="observacion" class="mb-1 block text-sm font-medium text-gray-700">Observación</label>
+                <textarea id="observacion" name="observacion" rows="2" maxlength="1000" placeholder="Opcional"
+                    class="w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">{{ old('observacion') }}</textarea>
+            </div>
 
-                index++;
-            }
+            @include('admin.indumentarias.partials.pie-formulario', ['texto' => 'Registrar traslado', 'icono' => 'fa-truck-ramp-box'])
+        </form>
 
-            function removeItem(btn) {
-                if (document.querySelectorAll('.item-row').length === 1) return;
-                btn.closest('.item-row').remove();
-            }
-        </script>
-    @endpush
+        @livewire('traspasos-indumentaria-index')
+    </div>
 </x-admin-layout>

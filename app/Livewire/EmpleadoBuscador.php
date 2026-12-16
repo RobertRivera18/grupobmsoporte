@@ -2,53 +2,74 @@
 
 namespace App\Livewire;
 
-use Livewire\Component;
 use App\Models\User;
 use Illuminate\Support\Collection;
-use Livewire\Attributes\Modelable;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
 
+/**
+ * Buscador de colaboradores para formularios clásicos (POST): deja el id en
+ * un input oculto y avisa al navegador con los eventos
+ * "empleadoSeleccionado" / "empleadoLimpiado".
+ */
 class EmpleadoBuscador extends Component
 {
     public string $search = '';
     public ?int $empleadoId = null;
 
-    public ?User $empleado = null;
+    #[Locked] public string $name = 'user_id';
+    #[Locked] public bool $invalido = false;
 
-    /* ===============================
-     * SELECCIONAR EMPLEADO
-     * =============================== */
+    public function mount(?int $seleccionado = null, string $name = 'user_id', bool $invalido = false): void
+    {
+        $this->name = $name;
+        $this->invalido = $invalido;
+
+        if ($seleccionado && User::whereKey($seleccionado)->exists()) {
+            $this->empleadoId = $seleccionado;
+        }
+    }
+
+    #[Computed]
+    public function empleado(): ?User
+    {
+        return $this->empleadoId ? User::find($this->empleadoId, ['id', 'name', 'cedula']) : null;
+    }
+
     public function seleccionarEmpleado(int $id): void
     {
-        $this->empleadoId = $id;
+        $empleado = User::find($id, ['id', 'name', 'cedula']);
+        if (!$empleado) {
+            return;
+        }
 
-        $this->empleado = User::select('id', 'cedula', 'name')
-            ->find($id);
+        $this->empleadoId = $empleado->id;
+        $this->invalido = false;
         $this->reset('search');
-        $this->dispatch('empleadoSeleccionado', empleado: [
-            'id'     => $this->empleado->id,
-            'cedula' => $this->empleado->cedula,
-            'name'   => $this->empleado->name,
-        ]);
+        unset($this->empleado);
+
+        $this->dispatch('empleadoSeleccionado', empleado: $empleado->only(['id', 'cedula', 'name']));
     }
 
     public function limpiarEmpleado(): void
     {
-        $this->reset(['empleadoId', 'empleado', 'search']);
+        $this->reset(['empleadoId', 'search']);
+        unset($this->empleado);
+        $this->dispatch('empleadoLimpiado');
     }
 
-    /* ===============================
-     * BUSCADOR
-     * =============================== */
-    public function getEmpleadosProperty(): Collection
+    #[Computed]
+    public function empleados(): Collection
     {
-        if (strlen($this->search) < 2) {
+        $texto = trim($this->search);
+        if (mb_strlen($texto) < 2) {
             return collect();
         }
 
-        return User::where(function ($query) {
-            $query->where('name', 'like', "%{$this->search}%")
-                ->orWhere('cedula', 'like', "%{$this->search}%");
-        })
+        $like = '%' . addcslashes($texto, '%_\\') . '%';
+
+        return User::where(fn ($q) => $q->where('name', 'like', $like)->orWhere('cedula', 'like', $like))
             ->orderBy('name')
             ->limit(10)
             ->get(['id', 'name', 'cedula']);

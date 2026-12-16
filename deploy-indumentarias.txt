@@ -1,0 +1,101 @@
+DESPLIEGUE A PRODUCCION - MODULO INDUMENTARIAS
+==============================================
+Total: 50 archivos (31 modificados + 19 nuevos). Sin migraciones de base de datos.
+
+
+ARCHIVOS MODIFICADOS (31)
+-------------------------
+
+Controladores
+app/Http/Controllers/Admin/DevolucionIndumentariaController.php
+app/Http/Controllers/Admin/EntregaIndumentariaController.php
+app/Http/Controllers/Admin/IndumentariaController.php
+app/Http/Controllers/Admin/IngresoIndumentariaController.php
+app/Http/Controllers/Admin/TrasladosController.php
+
+Livewire
+app/Livewire/Admin/IndumentariaIndex.php
+app/Livewire/DevolucionIndumentariaIndex.php
+app/Livewire/EmpleadoBuscador.php
+app/Livewire/EntregaIndumentariasIndex.php
+app/Livewire/KardexIndumentaria.php
+app/Livewire/TraspasosIndumentariaIndex.php
+
+Modelos
+app/Models/DevolucionIndumentaria.php
+app/Models/EntregaIndumentaria.php
+app/Models/Indumentaria.php
+app/Models/TraspasoIndumentaria.php
+app/Models/Ubicacion.php
+
+Vistas
+resources/views/admin/indumentarias/create.blade.php
+resources/views/admin/indumentarias/edit.blade.php
+resources/views/admin/indumentarias/index.blade.php
+resources/views/admin/indumentarias/devoluciones/index.blade.php
+resources/views/admin/indumentarias/entregas/index.blade.php
+resources/views/admin/indumentarias/ingresos/index.blade.php
+resources/views/admin/indumentarias/kardex/index.blade.php
+resources/views/admin/indumentarias/traslados/index.blade.php
+resources/views/livewire/admin/indumentaria-index.blade.php
+resources/views/livewire/devolucion-indumentaria-index.blade.php
+resources/views/livewire/empleado-buscador.blade.php
+resources/views/livewire/entrega-indumentarias-index.blade.php
+resources/views/livewire/kardex-indumentaria.blade.php
+resources/views/livewire/traspasos-indumentaria-index.blade.php
+
+Rutas
+routes/admin.php
+
+
+ARCHIVOS NUEVOS (19)
+--------------------
+
+Form Requests
+app/Http/Requests/DevolucionIndumentariaRequest.php
+app/Http/Requests/EntregaIndumentariaRequest.php
+app/Http/Requests/IndumentariaRequest.php
+app/Http/Requests/IngresoIndumentariaRequest.php
+app/Http/Requests/MovimientoIndumentariaRequest.php
+app/Http/Requests/TrasladoIndumentariaRequest.php
+
+Livewire
+app/Livewire/IngresosIndumentariaIndex.php
+
+Policies
+app/Policies/IndumentariaPolicy.php
+
+Servicios
+app/Services/ActaIndumentariaService.php
+app/Services/ExportIndumentariaService.php
+app/Services/StockIndumentariaService.php
+
+Vistas (parciales)
+resources/views/admin/indumentarias/partials/cargando.blade.php
+resources/views/admin/indumentarias/partials/errores.blade.php
+resources/views/admin/indumentarias/partials/filtros-historial.blade.php
+resources/views/admin/indumentarias/partials/form.blade.php
+resources/views/admin/indumentarias/partials/lineas.blade.php
+resources/views/admin/indumentarias/partials/movimiento-script.blade.php
+resources/views/admin/indumentarias/partials/nav.blade.php
+resources/views/admin/indumentarias/partials/pie-formulario.blade.php
+
+Vistas (Livewire)
+resources/views/livewire/ingresos-indumentaria-index.blade.php
+
+
+COMANDOS DESPUES DE SUBIR LOS ARCHIVOS
+--------------------------------------
+composer dump-autoload -o     (clases nuevas: Requests, Services, Policy, Livewire)
+php artisan optimize:clear
+php artisan optimize          (solo si en produccion se usa cache de config/rutas/vistas)
+npm run build                 (las vistas usan clases Tailwind nuevas; subir public/build si se compila en local)
+
+NOTAS
+-----
+- La Policy se registra sola por convencion de nombres (Indumentaria -> IndumentariaPolicy).
+- Las imagenes nuevas se guardan en el disco "public": verificar que exista el enlace
+  public/storage (php artisan storage:link). Las imagenes antiguas siguen funcionando.
+- Exportar Excel (boton en el catalogo) usa phpoffice/phpspreadsheet (ya instalado) y la
+  extension GD de PHP para las fotos (con soporte webp). Verificar con: php -m | grep -i gd
+- Las actas Word usan las plantillas existentes; no hay plantillas nuevas.
