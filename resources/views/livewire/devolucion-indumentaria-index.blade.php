@@ -32,7 +32,7 @@
                 @forelse ($devoluciones as $dev)
                     <tr wire:key="devolucion-{{ $dev->id }}" class="align-top transition-colors hover:bg-gray-50/60">
                         <td class="whitespace-nowrap px-4 py-3">
-                            <p class="font-medium text-gray-900">{{ $dev->fecha_devolucion?->format('d/m/Y') }}</p>
+                            <p class="font-medium text-gray-900">{{ \Illuminate\Support\Carbon::make($dev->fecha_devolucion)?->format('d/m/Y') }}</p>
                             <p class="text-xs text-gray-400">#{{ $dev->id }}</p>
                         </td>
                         <td class="px-4 py-3">

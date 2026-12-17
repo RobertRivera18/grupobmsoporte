@@ -5,14 +5,7 @@ namespace App\Policies;
 use App\Models\Indumentaria;
 use App\Models\User;
 
-/**
- * El rol Admin pasa todas las habilidades (before). Gate::after del
- * AppServiceProvider no sirve aquí: solo actúa cuando la policy devuelve null.
- *
- * Crear/editar el catálogo queda abierto a cualquier usuario autenticado del
- * panel (comportamiento previo); el stock solo lo fija el Admin, el resto de
- * usuarios lo mueve mediante ingresos, entregas, devoluciones y traslados.
- */
+
 class IndumentariaPolicy
 {
     public function before(User $user): ?bool
@@ -27,15 +20,14 @@ class IndumentariaPolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return false;
     }
 
     public function update(User $user, Indumentaria $indumentaria): bool
     {
-        return true;
+        return false;
     }
 
-    /** Fijar el stock a mano (al crear/editar). */
     public function editarStock(User $user): bool
     {
         return false;

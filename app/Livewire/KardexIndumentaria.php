@@ -85,7 +85,7 @@ class KardexIndumentaria extends Component
             ->map(fn ($d) => ['tipo' => 'devolucion', 'fecha' => $d->fecha_devolucion, 'modelo' => $d]);
 
         return $entregas->concat($devoluciones)
-            ->sortByDesc(fn ($m) => [$m['fecha']?->timestamp ?? 0, $m['modelo']->created_at?->timestamp ?? 0])
+            ->sortByDesc(fn ($m) => [\Illuminate\Support\Carbon::make($m['fecha'])?->timestamp ?? 0, $m['modelo']->created_at?->timestamp ?? 0])
             ->values();
     }
 

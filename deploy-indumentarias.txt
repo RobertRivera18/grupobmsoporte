@@ -1,9 +1,9 @@
 DESPLIEGUE A PRODUCCION - MODULO INDUMENTARIAS
 ==============================================
-Total: 50 archivos (31 modificados + 19 nuevos). Sin migraciones de base de datos.
+Total: 51 archivos (32 modificados + 19 nuevos). Sin migraciones de base de datos.
 
 
-ARCHIVOS MODIFICADOS (31)
+ARCHIVOS MODIFICADOS (32)
 -------------------------
 
 Controladores
@@ -43,6 +43,7 @@ resources/views/livewire/empleado-buscador.blade.php
 resources/views/livewire/entrega-indumentarias-index.blade.php
 resources/views/livewire/kardex-indumentaria.blade.php
 resources/views/livewire/traspasos-indumentaria-index.blade.php
+resources/views/layouts/includes/admin/aside.blade.php
 
 Rutas
 routes/admin.php
@@ -93,6 +94,8 @@ npm run build                 (las vistas usan clases Tailwind nuevas; subir pub
 
 NOTAS
 -----
+- Permisos del modulo: Gestion EPP (catalogo, entregas, devoluciones, kardex, exportar, actas),
+  Ingresos y Traslados. Deben existir en produccion y estar asignados a los roles que correspondan.
 - La Policy se registra sola por convencion de nombres (Indumentaria -> IndumentariaPolicy).
 - Las imagenes nuevas se guardan en el disco "public": verificar que exista el enlace
   public/storage (php artisan storage:link). Las imagenes antiguas siguen funcionando.

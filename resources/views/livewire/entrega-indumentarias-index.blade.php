@@ -35,7 +35,7 @@
                 @forelse ($entregas as $e)
                     <tr wire:key="entrega-{{ $e->id }}" class="align-top transition-colors hover:bg-gray-50/60">
                         <td class="whitespace-nowrap px-4 py-3">
-                            <p class="font-medium text-gray-900">{{ $e->fecha_entrega?->format('d/m/Y') }}</p>
+                            <p class="font-medium text-gray-900">{{ \Illuminate\Support\Carbon::make($e->fecha_entrega)?->format('d/m/Y') }}</p>
                             <p class="text-xs text-gray-400">#{{ $e->id }}</p>
                         </td>
                         <td class="px-4 py-3">
@@ -90,7 +90,7 @@
                                             cancelButtonText: 'Cancelar',
                                             confirmButtonColor: '#e11d48',
                                             reverseButtons: true,
-                                        }).then((r) => r.isConfirmed && $wire.eliminar({{ $e->id }}))"
+                                        }).then((r) => { if (r.isConfirmed) $wire.eliminar({{ $e->id }}) })"
                                         class="rounded-lg p-2 text-gray-400 transition hover:bg-rose-50 hover:text-rose-600">
                                         <i class="fas fa-trash text-xs"></i>
                                     </button>

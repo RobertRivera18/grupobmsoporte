@@ -26,7 +26,7 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    @can('Gestion de Articulos')
+                    @can('Gestion EPP')
                         <a href="{{ route('admin.indumentarias.entregas.index') }}"
                             class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50">
                             <i class="fas fa-hand-holding"></i> Nueva entrega
@@ -147,7 +147,7 @@
                                             @endif
                                         </p>
                                         <div class="flex items-center gap-2 text-xs text-gray-500">
-                                            <span>{{ $m['fecha']?->format('d/m/Y') }} · {{ $doc->ubicacion?->nombre }}</span>
+                                            <span>{{ \Illuminate\Support\Carbon::make($m['fecha'])?->format('d/m/Y') }} · {{ $doc->ubicacion?->nombre }}</span>
                                             @if ($acta)
                                                 <a href="{{ $acta }}" title="Descargar acta" class="rounded p-1 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600"><i class="fas fa-file-word"></i></a>
                                             @endif

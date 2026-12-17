@@ -332,7 +332,7 @@
                                                 cancelButtonText: 'Cancelar',
                                                 confirmButtonColor: '#e11d48',
                                                 reverseButtons: true,
-                                            }).then((r) => r.isConfirmed && $wire.destroy({{ $indumentaria->id }}))"
+                                            }).then((r) => { if (r.isConfirmed) $wire.destroy({{ $indumentaria->id }}) })"
                                             class="rounded-lg p-2 text-gray-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40">
                                             <i class="fas fa-trash text-xs"></i>
                                         </button>

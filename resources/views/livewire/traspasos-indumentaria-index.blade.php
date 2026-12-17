@@ -24,7 +24,7 @@
                 @forelse ($traspasos as $t)
                     <tr wire:key="traspaso-{{ $t->id }}" class="align-top transition-colors hover:bg-gray-50/60">
                         <td class="whitespace-nowrap px-4 py-3">
-                            <p class="font-medium text-gray-900">{{ $t->fecha?->format('d/m/Y') }}</p>
+                            <p class="font-medium text-gray-900">{{ \Illuminate\Support\Carbon::make($t->fecha)?->format('d/m/Y') }}</p>
                             <p class="text-xs text-gray-400">#{{ $t->id }}</p>
                         </td>
                         <td class="px-4 py-3">

@@ -4,7 +4,6 @@ use App\Http\Controllers\Admin\AreaController;
 use App\Http\Controllers\Admin\AuditoriaController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\CategoryController;
-use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\CredencialesController;
 use App\Http\Controllers\Admin\CuadrillaController;
 use App\Http\Controllers\Admin\DesvinculacionController;
@@ -22,25 +21,17 @@ use App\Http\Controllers\Admin\IncidenteController;
 use App\Http\Controllers\Admin\IndumentariaController;
 use App\Http\Controllers\Admin\IngresoIndumentariaController;
 use App\Http\Controllers\Admin\KardexIndumentariaController;
-use App\Http\Controllers\Admin\MantenimientosEquiposController;
+use App\Http\Controllers\Admin\TipoEquipoController;
+use App\Http\Controllers\Admin\SalidaEquiposController;
+use App\Http\Controllers\Admin\TrasladosController;
+use App\Http\Controllers\TipoContratoController;
+use App\Http\Controllers\Admin\VehiculoController;
 use App\Http\Controllers\Admin\MantenimientosVehiculosController;
 use App\Http\Controllers\Admin\RevisionesVehiculares;
-use App\Http\Controllers\Admin\SalidaEquiposController;
-use App\Http\Controllers\Admin\TipoEquipoController;
-use App\Http\Controllers\Admin\TrasladosController;
-use App\Http\Controllers\Admin\VehiculoController;
-use App\Http\Controllers\TipoContratoController;
-use App\Livewire\Admin\Capacitacion\Courses\Create;
-use App\Livewire\Admin\Capacitacion\Courses\Edit;
-use App\Livewire\Admin\Capacitacion\Courses\Index;
-use App\Livewire\Admin\Capacitacion\Courses\InscritosCourses;
-use App\Livewire\Admin\Capacitacion\Courses\QuizBuilder;
-use App\Livewire\Admin\Capacitacion\Courses\Show;
-use App\Livewire\Admin\Capacitacion\Questions\QuestionIndex;
-use App\Livewire\Admin\Enrollments\Index as EnrollmentsIndex;
-use App\Livewire\DesvinculacionBodega;
 use App\Livewire\ExecutiveDashboard;
-
+use App\Livewire\DesvinculacionBodega;
+use App\Http\Controllers\Admin\MantenimientosEquiposController;
+use App\Livewire\MntEquiposShow;
 use Illuminate\Support\Facades\Route;
 
 
@@ -81,7 +72,7 @@ Route::resource('/equipos', EquiposController::class)
     ->middleware(['can:Gestion de equipos'])
     ->names('admin.equipos');
 
-Route::resource('/cuadrillas', CuadrillaController::class)
+    Route::resource('/cuadrillas', CuadrillaController::class)
     ->only(['index', 'create', 'edit', 'destroy'])
     ->middleware(['can:Gestion de cuadrillas'])
     ->names('admin.cuadrillas');
@@ -114,58 +105,105 @@ Route::resource('/reportes', ReportController::class)
     ->middleware(['can:Gestion de Reportes']);
 
 Route::resource('/tipocontratos', TipoContratoController::class)
-    ->middleware(['can:Gestion de Tipos de Equipos'])
+    ->middleware(['can:Gestion de Tipos de Contratos'])
     ->names('admin.tipocontratos');
+
 
 
 Route::get(
     '/areas/{area}/indicadores/{indicador}',
     [AreaController::class, 'showIndicador']
-)->name('admin.areas.indicadores.show');
+)->name('admin.areas.indicadores.show')
+->middleware(['can:Indicadores']);
 
-// La eliminación se realiza desde el componente Livewire IndexAreas (con confirmación y validaciones).
 Route::resource('/areas', AreaController::class)
-    ->except('destroy')
-    ->names('admin.areas');
+    ->names('admin.areas')
+    ->middleware(['can:Indicadores']);
 Route::resource('/incidentes', IncidenteController::class)
+->middleware(['can:Incidentes'])
     ->names('admin.incidentes');
 
 
+
 Route::get('/indumentarias/exportar', [IndumentariaController::class, 'exportar'])
+    ->middleware(['can:Gestion EPP'])
     ->name('admin.indumentarias.exportar');
 
 // La eliminación se realiza desde el componente Livewire Admin\IndumentariaIndex.
 Route::resource('/indumentarias', IndumentariaController::class)
     ->except(['show', 'destroy'])
+    ->middleware(['can:Gestion EPP'])
     ->names('admin.indumentarias');
 
 
-// Movimientos de indumentaria
-Route::prefix('indumentarias')->name('admin.indumentarias.')->group(function () {
-    Route::get('/ingresos', [IngresoIndumentariaController::class, 'index'])->name('ingresos.index');
-    Route::post('/ingresos', [IngresoIndumentariaController::class, 'store'])->name('ingresos.store');
+//Ruta para ingresos 
+Route::prefix('indumentarias')
+    ->middleware('can:Ingresos')
+    ->group(function () {
 
-    Route::middleware('can:Gestion de Articulos')->group(function () {
-        Route::get('/entregas', [EntregaIndumentariaController::class, 'index'])->name('entregas.index');
-        Route::post('/entregas', [EntregaIndumentariaController::class, 'store'])->name('entregas.store');
-        Route::get('/entregas/{entrega}/acta', [EntregaIndumentariaController::class, 'acta'])->name('entregas.acta');
+        Route::get('/ingresos', [IngresoIndumentariaController::class, 'index'])
+            ->name('admin.indumentarias.ingresos.index');
 
-        Route::get('/devoluciones', [DevolucionIndumentariaController::class, 'index'])->name('devoluciones.index');
-        Route::post('/devoluciones', [DevolucionIndumentariaController::class, 'store'])->name('devoluciones.store');
-        Route::get('/devoluciones/{devolucion}/acta', [DevolucionIndumentariaController::class, 'acta'])->name('devoluciones.acta');
-        Route::get('/devoluciones/pendientes/{user}', [DevolucionIndumentariaController::class, 'pendientes'])->name('devoluciones.pendientes');
-
-        Route::get('/traslados', [TrasladosController::class, 'index'])->name('traslados.index');
-        Route::post('/traslados', [TrasladosController::class, 'store'])->name('traslados.store');
-
-        Route::get('/kardex', [KardexIndumentariaController::class, 'index'])->name('kardex.index');
+        Route::post('/ingresos', [IngresoIndumentariaController::class, 'store'])
+            ->name('admin.indumentarias.ingresos.store');
     });
+
+
+
+//Ruta para Entregas 
+Route::prefix('indumentarias')->group(function () {
+    Route::get('/entregas', [EntregaIndumentariaController::class, 'index'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.entregas.index');
+
+    Route::post('/entregas', [EntregaIndumentariaController::class, 'store'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.entregas.store');
+
+    Route::get('/entregas/{entrega}/acta', [EntregaIndumentariaController::class, 'acta'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.entregas.acta');
 });
 
 
-Route::get('calendar', [CalendarController::class, 'index'])
-    ->name('admin.calendar.index');
+Route::prefix('indumentarias')->group(function () {
+    Route::get('/devoluciones', [DevolucionIndumentariaController::class, 'index'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.devoluciones.index');
 
+    Route::post('/devoluciones', [DevolucionIndumentariaController::class, 'store'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.devoluciones.store');
+
+    Route::get('/devoluciones/{devolucion}/acta', [DevolucionIndumentariaController::class, 'acta'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.devoluciones.acta');
+
+    Route::get('/devoluciones/pendientes/{user}', [DevolucionIndumentariaController::class, 'pendientes'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.devoluciones.pendientes');
+});
+
+
+//Ruta para traslados 
+Route::prefix('indumentarias')
+    ->middleware('can:Traslados')
+    ->group(function () {
+
+        Route::get('/traslados', [TrasladosController::class, 'index'])
+            ->name('admin.indumentarias.traslados.index');
+
+        Route::post('/traslados', [TrasladosController::class, 'store'])
+            ->name('admin.indumentarias.traslados.store');
+    });
+
+
+// Ruta para Kárdex
+Route::prefix('indumentarias')->group(function () {
+    Route::get('/kardex', [KardexIndumentariaController::class, 'index'])
+        ->middleware(['can:Gestion EPP'])
+        ->name('admin.indumentarias.kardex.index');
+});
 
 //Carga Informes de Auditoria
 Route::get(
@@ -178,107 +216,72 @@ Route::get(
 Route::resource('/auditorias', AuditoriaController::class)
     ->names('admin.auditorias')
     ->middleware(['can:Auditorias']);
-
+    
 Route::patch('auditorias/{auditoria}/estado', [AuditoriaController::class, 'cambiarEstado'])
     ->name('admin.auditorias.cambiarEstado')
     ->middleware(['can:Auditorias']);
+    
+Route::get('calendar', [CalendarController::class, 'index'])
+    ->name('admin.calendar.index');
+    
 
 //Ruta para solicitud permiso equipo
 Route::resource('/salidaequipos', SalidaEquiposController::class)
-    ->only(['index', 'create', 'edit'])
     ->names('admin.salidas');
 
 //Ruta Gestion de Vehiculos
 Route::get('/vehiculos/{vehiculo}/inspeccionar', [VehiculoController::class, 'inspeccionar'])
-    ->name('admin.vehiculos.inspeccionar');
+    ->name('admin.vehiculos.inspeccionar')->middleware(['can:Gestion Vehiculos']);
 Route::resource('/vehiculos', VehiculoController::class)
-    ->names('admin.vehiculos');
+    ->names('admin.vehiculos')->middleware(['can:Gestion Vehiculos']);;
 Route::resource('mantenimientos', MantenimientosVehiculosController::class)
-    ->names('admin.mantenimientos');
-
-    Route::get('matriculas', [VehiculoController::class, 'matriculas'])
-    ->name('admin.matriculas')
-    ->middleware(['can:Gestion Vehiculos']);
-
-
-Route::post('revisiones/{vehiculoinspeccion}/export-word', [RevisionesVehiculares::class, 'exportWord'])
-    ->name('admin.revisiones.exportWord');
-
-Route::get('revisiones/{vehiculoinspeccion}/export-word', [RevisionesVehiculares::class, 'exportWord'])
-    ->name('admin.revisiones.exportWord.get');
+    ->names('admin.mantenimientos')->middleware(['can:Gestion Vehiculos']);;
 Route::resource('revisiones', RevisionesVehiculares::class)
     ->parameters([
         'revisiones' => 'vehiculoinspeccion'
     ])
-    ->names('admin.revisiones');
+    ->names('admin.revisiones')->middleware(['can:Gestion Vehiculos']);
+    
+Route::post('revisiones/{vehiculoinspeccion}/export-word', [RevisionesVehiculares::class, 'exportWord'])
+    ->name('admin.revisiones.exportWord');
+    
+Route::get('revisiones/{vehiculoinspeccion}/export-word', [RevisionesVehiculares::class, 'exportWord'])
+    ->name('admin.revisiones.exportWord.get');
+Route::resource('tecnicos', GestionInventarioController::class)->names('admin.tecnicos')->middleware(['can:Inventarios Tecnicos']);
 
-Route::resource('tecnicos', GestionInventarioController::class)->names('admin.tecnicos');
+Route::get('matriculas', [VehiculoController::class, 'matriculas'])
+    ->name('admin.matriculas')
+    ->middleware(['can:Gestion Vehiculos']);
 
 
-
-Route::get('desvinculacion/{desvinculacion}/acta-liberacion', [DesvinculacionController::class, 'generarActaLiberacion'])
-    ->name('admin.desvinculacion.acta-liberacion');
-
-
-Route::get('/desvinculaciones/{solicitud}/bodega', DesvinculacionBodega::class)
-    ->name('admin.desvinculacion.bodega');
 
 Route::resource('desvinculacion', DesvinculacionController::class)
     ->only(['index', 'create', 'show', 'edit'])
     ->names('admin.desvinculacion');
+    
+Route::get('desvinculacion/{desvinculacion}/acta-liberacion', [DesvinculacionController::class, 'generarActaLiberacion'])
+    ->name('admin.desvinculacion.acta-liberacion')
+    ->middleware(['can:Gestion Desvinculacion']);
 
+
+
+Route::get('/desvinculaciones/{solicitud}/bodega', DesvinculacionBodega::class)
+    ->name('admin.desvinculacion.bodega')
+    ->middleware(['can:Gestion Desvinculacion']);
+
+Route::resource('desvinculacion', DesvinculacionController::class)
+    ->names('admin.desvinculacion')
+    ->middleware(['can:Gestion Desvinculacion']);
 
 Route::get('/dashboard/ejecutivo', ExecutiveDashboard::class)
-    ->middleware(['can:Acceso al Dashboard'])
+    ->middleware(['can:Acceso Dashboard Ejecutivo'])
     ->name('admin.dashboard.ejecutivo');
 
-
 /*
 |--------------------------------------------------------------------------
-| Módulo de Capacitación
-|--------------------------------------------------------------------------
-*/
-
-Route::prefix('capacitacion')->group(function () {
-
-    Route::get('/cursos', Index::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.courses.index');
-
-    Route::get('/cursos/crear', Create::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.courses.create');
-
-    Route::get('/cursos/{course}/editar', Edit::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.courses.edit');
-
-    Route::get('/cursos/{course}/inscritos', InscritosCourses::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.courses.inscritos');
-
-    Route::get('/cursos/{course}', Show::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.courses.show');
-
-
-    Route::get('/modulos/{module}/quiz', QuizBuilder::class)
-        ->middleware(['can:Gestion de Capacitacion'])
-        ->name('admin.capacitacion.modules.quiz');
-
-    Route::get('/question-bank', QuestionIndex::class)
-        ->name('admin.capacitacion.questions.index');
-
-    Route::get('/cursos/{course}/certificate/{user}', [CertificateController::class, 'generate'])
-        ->name('admin.capacitacion.courses.certificate');
-});
-Route::get('/enrollments', EnrollmentsIndex::class)->name('admin.enrollments.index');
-
-
-/*
-|--------------------------------------------------------------------------
-| Módulo de Equipos a Usuarios
+| Módulo de Mantenimientos de Equipos a Usuarios
 |--------------------------------------------------------------------------
 */
 Route::resource('/mantenimientoEquipos', MantenimientosEquiposController::class)
     ->names('admin.mantenimientoEquipos');
+// Route::get('/mantenimientos/{id}', MntEquiposShow::class)->name('mantenimientos.show');

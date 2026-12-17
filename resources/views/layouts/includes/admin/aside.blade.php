@@ -11,77 +11,31 @@
                     'icon' => 'fas fa-gauge-simple-high',
                     'can' => ['Acceso al Dashboard'],
                 ],
-                [
-                    'name' => 'Dashboard Ejecutivo',
-                    'url' => route('admin.dashboard.ejecutivo'),
-                    'active' => request()->routeIs('admin.dashboard.ejecutivo'),
-                    'icon' => 'fas fa-chart-line',
-                    'can' => ['Acceso al Dashboard'],
-                ],
+               
+                  
+                  [
+                            'name' => 'Credenciales',
+                            'url' => route('admin.credenciales.index'),
+                            'active' => request()->routeIs('admin.credenciales.*'),
+                            'icon' => 'fas fa-id-card',
+                            'can' => ['Gestion de Credenciales'],
+                        ],
+               
                 [
                     'name' => 'Solicitud Desvinculación',
                     'url' => route('admin.desvinculacion.index'),
                     'active' => request()->routeIs('admin.desvinculacion.*'),
                     'icon' => 'fas fa-user-minus',
-                    'can' => ['Acceso al Dashboard'],
+                    'can' => ['Gestion Desvinculacion'],
                 ],
                 [
                     'name' => 'Salida Equipos',
                     'url' => route('admin.salidas.index'),
-                    'active' => request()->routeIs('admin.salidas.*'),
+                    'active' => request()->routeIs('admin.salidas.index'),
                     'icon' => 'fas fa-right-from-bracket',
                     'can' => ['Acceso al Dashboard'],
                 ],
             ]
-        ],
-
-        // CURSOS Y CAPACITACIONES
-        [
-            'section' => 'Capacitaciones',
-            'items' => [
-                [
-                    'name' => 'Capacitaciones',
-                    'icon' => 'fas fa-desktop',
-                    'submenu' => [
-                        [
-                            'name' => 'Administrar Cursos',
-                            'url' => route('admin.capacitacion.courses.index'),
-                            'active' => request()->routeIs('admin.capacitacion.courses.index'),
-                            'icon' => 'fas fa-laptop',
-                            'can' => ['Gestion de equipos'],
-                        ],
-
-                          [
-                            'name' => 'Mis Cursos',
-                            'url' => route('student.courses.index'),
-                            'active' => request()->routeIs('student.courses.index'),
-                            'icon' => 'fas fa-laptop',
-                            'can' => ['Gestion de equipos'],
-                        ],
-                        [
-                            'name' => 'Matriculacion Estudiantes',
-                            'url' => route('admin.enrollments.index'),
-                            'active' => request()->routeIs('admin.enrollments.index'),
-                            'icon' => 'fas fa-cogs',
-                            'can' => ['Gestion de Tipos de Equipos'],
-                        ],
-                        [
-                            'name' => 'Banco de Preguntas',
-                            'url' => route('admin.capacitacion.questions.index'),
-                            'active' => request()->routeIs('admin.capacitacion.questions.index'),
-                            'icon' => 'fas fa-user-gear',
-                            'can' => ['Gestion de Equipos-Usuarios'],
-                        ],
-                        [
-                            'name' => 'Certificados',
-                            'url' => route('admin.capacitacion.courses.index'),
-                            'active' => request()->routeIs('admin.capacitacion.courses.index'),
-                            'icon' => 'fas fa-laptop',
-                            'can' => ['Gestion de equipos'],
-                        ],
-                    ],
-                ],
-            ],
         ],
 
         // GESTIÓN Y OPERACIONES
@@ -97,42 +51,42 @@
                             'url' => route('admin.indumentarias.index'),
                             'active' => request()->routeIs('admin.indumentarias.index'),
                             'icon' => 'fas fa-shirt',
-                            'can' => ['Acceso al Dashboard'],
+                            'can' => ['Gestion EPP'],
                         ],
                         [
                             'name' => 'Ingresos EPP',
                             'url' => route('admin.indumentarias.ingresos.index'),
                             'active' => request()->routeIs('admin.indumentarias.ingresos.index'),
                             'icon' => 'fa-solid fa-right-to-bracket',
-                            'can' => ['Gestion de Articulos'],
+                            'can' => ['Ingresos'],
                         ],
                         [
                             'name' => 'Entregas EPP',
                             'url' => route('admin.indumentarias.entregas.index'),
                             'active' => request()->routeIs('admin.indumentarias.entregas.*'),
                             'icon' => 'fa-solid fa-box',
-                            'can' => ['Gestion de Articulos'],
+                            'can' => ['Gestion EPP'],
                         ],
                         [
                             'name' => 'Devoluciones EPP',
                             'url' => route('admin.indumentarias.devoluciones.index'),
                             'active' => request()->routeIs('admin.indumentarias.devoluciones.*'),
                             'icon' => 'fa-solid fa-rotate-left',
-                            'can' => ['Gestion de Articulos'],
+                            'can' => ['Gestion EPP'],
                         ],
                         [
                             'name' => 'Traslados EPP',
                             'url' => route('admin.indumentarias.traslados.index'),
                             'active' => request()->routeIs('admin.indumentarias.traslados.*'),
                             'icon' => 'fa-solid fa-truck',
-                            'can' => ['Gestion de Articulos'],
+                            'can' => ['Traslados'],
                         ],
                         [
                             'name' => 'Kardex',
                             'url' => route('admin.indumentarias.kardex.index'),
                             'active' => request()->routeIs('admin.indumentarias.kardex.*'),
                             'icon' => 'fa-solid fa-file-lines',
-                            'can' => ['Gestion de Articulos'],
+                            'can' => ['Gestion EPP'],
                         ],
                     ],
                 ],
@@ -145,35 +99,35 @@
                             'url' => route('admin.vehiculos.index'),
                             'active' => request()->routeIs('admin.vehiculos.*'),
                             'icon' => 'fas fa-car',
-                            'can' => ['Gestion de Categorias'],
+                            'can' => ['Gestion Vehiculos'],
+                        ],
+                         [
+                            'name' => 'Próximos a Matricular',
+                            'url' => route('admin.matriculas'),
+                            'active' => request()->routeIs('admin.matriculas'),
+                            'icon' => 'fas fa-calendar',
+                            'can' => ['Gestion Vehiculos'],
                         ],
                         [
                             'name' => 'Mantenimientos',
                             'url' => route('admin.mantenimientos.index'),
                             'active' => request()->routeIs('admin.mantenimientos.*'),
                             'icon' => 'fas fa-gears',
-                            'can' => ['Gestion de Categorias'],
+                            'can' => ['Gestion Vehiculos'],
                         ],
                         [
                             'name' => 'Revisiones Técnicas',
                             'url' => route('admin.revisiones.index'),
                             'active' => request()->routeIs('admin.revisiones.*'),
                             'icon' => 'fas fa-tools',
-                            'can' => ['Gestion de Categorias'],
+                            'can' => ['Gestion Vehiculos'],
                         ],
                         [
                             'name' => 'Inventarios Técnicos',
                             'url' => route('admin.tecnicos.index'),
                             'active' => request()->routeIs('admin.tecnicos.*'),
                             'icon' => 'fas fa-boxes',
-                            'can' => ['Gestion de Categorias'],
-                        ],
-                           [
-                            'name' => 'Próximos a Matricular',
-                            'url' => route('admin.matriculas'),
-                            'active' => request()->routeIs('admin.matriculas'),
-                            'icon' => 'fas fa-calendar',
-                            'can' => ['Gestion Vehiculos'],
+                            'can' => ['Inventarios Tecnicos'],
                         ],
                     ],
                 ],
@@ -186,6 +140,13 @@
                             'url' => route('admin.equipos.index'),
                             'active' => request()->routeIs('admin.equipos.*'),
                             'icon' => 'fas fa-laptop',
+                            'can' => ['Gestion de equipos'],
+                        ],
+                         [
+                            'name' => 'Mantenimientos',
+                            'url' => route('admin.mantenimientoEquipos.index'),
+                            'active' => request()->routeIs('admin.mantenimientoEquipos.*'),
+                            'icon' => 'fas fa-tools',
                             'can' => ['Gestion de equipos'],
                         ],
                         [
@@ -208,6 +169,14 @@
                             'active' => request()->routeIs('admin.tecnicos'),
                             'icon' => 'fas fa-sim-card',
                             'can' => ['Gestion de Equipos-Cuadrillas'],
+                        ],
+                        
+                        [
+                            'name' => 'Cuadrillas',
+                            'url' => route('admin.cuadrillas.index'),
+                            'active' => request()->routeIs('admin.cuadrillas.*'),
+                            'icon' => 'fas fa-users-gear',
+                            'can' => ['Gestion de cuadrillas'],
                         ],
                     ],
                 ],
@@ -234,7 +203,7 @@
                             'url' => route('admin.areas.index'),
                             'active' => request()->routeIs('admin.areas.*'),
                             'icon' => 'fas fa-building',
-                            'can' => ['Gestion de cuadrillas'],
+                            'can' => ['Indicadores'],
                         ],
                         [
                             'name' => 'Calendario Auditorías',
@@ -243,6 +212,7 @@
                             'icon' => 'fas fa-calendar-alt',
                             'can' => ['Auditorias'],
                         ],
+                        
                         [
                             'name' => 'Auditorías Internas',
                             'url' => route('admin.auditorias.index'),
@@ -250,35 +220,17 @@
                             'icon' => 'fas fa-check-circle',
                             'can' => ['Auditorias'],
                         ],
-                        [
-                            'name' => 'Cuadrillas',
-                            'url' => route('admin.cuadrillas.index'),
-                            'active' => request()->routeIs('admin.cuadrillas.*'),
-                            'icon' => 'fas fa-users-gear',
-                            'can' => ['Gestion de cuadrillas'],
-                        ],
+                         [
+                    'name' => 'Dashboard Ejecutivo',
+                    'url' => route('admin.dashboard.ejecutivo'),
+                    'active' => request()->routeIs('admin.dashboard.ejecutivo'),
+                    'icon' => 'fas fa-chart-line',
+                    'can' => ['Acceso Dashboard Ejecutivo'],
+                ],
+                      
                     ],
                 ],
-                [
-                    'name' => 'Gestión de Contenidos',
-                    'icon' => 'fas fa-folder-open',
-                    'submenu' => [
-                        [
-                            'name' => 'Categorías',
-                            'url' => route('admin.categories.index'),
-                            'active' => request()->routeIs('admin.categories.*'),
-                            'icon' => 'fas fa-inbox',
-                            'can' => ['Gestion de Categorias'],
-                        ],
-                        [
-                            'name' => 'Artículos',
-                            'url' => route('admin.posts.index'),
-                            'active' => request()->routeIs('admin.posts.*'),
-                            'icon' => 'fas fa-blog',
-                            'can' => ['Gestion de Articulos'],
-                        ],
-                    ],
-                ],
+               
             ]
         ],
 
@@ -311,13 +263,7 @@
                             'icon' => 'fas fa-users',
                             'can' => ['Gestion de Usuarios'],
                         ],
-                        [
-                            'name' => 'Credenciales',
-                            'url' => route('admin.credenciales.index'),
-                            'active' => request()->routeIs('admin.credenciales.*'),
-                            'icon' => 'fas fa-id-card',
-                            'can' => ['Gestion de Credenciales'],
-                        ],
+                      
                     ],
                 ],
                 [

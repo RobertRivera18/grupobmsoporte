@@ -1,12 +1,12 @@
 {{-- Navegación entre las secciones del módulo de indumentaria. --}}
 @php
     $secciones = [
-        ['Catálogo', 'admin.indumentarias.index', 'admin.indumentarias.index', 'fa-shirt', null],
-        ['Ingresos', 'admin.indumentarias.ingresos.index', 'admin.indumentarias.ingresos.*', 'fa-dolly', null],
-        ['Entregas', 'admin.indumentarias.entregas.index', 'admin.indumentarias.entregas.*', 'fa-hand-holding', 'Gestion de Articulos'],
-        ['Devoluciones', 'admin.indumentarias.devoluciones.index', 'admin.indumentarias.devoluciones.*', 'fa-rotate-left', 'Gestion de Articulos'],
-        ['Traslados', 'admin.indumentarias.traslados.index', 'admin.indumentarias.traslados.*', 'fa-truck-ramp-box', 'Gestion de Articulos'],
-        ['Kárdex', 'admin.indumentarias.kardex.index', 'admin.indumentarias.kardex.*', 'fa-clipboard-list', 'Gestion de Articulos'],
+        ['Catálogo', 'admin.indumentarias.index', 'admin.indumentarias.index', 'fa-shirt', 'Gestion EPP'],
+        ['Ingresos', 'admin.indumentarias.ingresos.index', 'admin.indumentarias.ingresos.*', 'fa-dolly', 'Ingresos'],
+        ['Entregas', 'admin.indumentarias.entregas.index', 'admin.indumentarias.entregas.*', 'fa-hand-holding', 'Gestion EPP'],
+        ['Devoluciones', 'admin.indumentarias.devoluciones.index', 'admin.indumentarias.devoluciones.*', 'fa-rotate-left', 'Gestion EPP'],
+        ['Traslados', 'admin.indumentarias.traslados.index', 'admin.indumentarias.traslados.*', 'fa-truck-ramp-box', 'Traslados'],
+        ['Kárdex', 'admin.indumentarias.kardex.index', 'admin.indumentarias.kardex.*', 'fa-clipboard-list', 'Gestion EPP'],
     ];
 @endphp
 
