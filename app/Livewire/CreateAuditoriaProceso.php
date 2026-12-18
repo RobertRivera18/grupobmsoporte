@@ -8,127 +8,268 @@ use App\Models\AuditoriaProceso;
 use App\Models\NormaISO;
 use App\Models\User;
 use App\Notifications\AuditorAsignado;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
-use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
+/**
+ * Procesos (área + auditor + responsable + requisitos ISO) de una auditoría.
+ */
 class CreateAuditoriaProceso extends Component
 {
-    use AuthorizesRequests;
+    #[Locked] public int $auditoriaId;
 
-    public Auditoria $auditoria;
-    public $area_id;
-    public $auditor_id;
-    public $responsable_id;
-    public $normas = [];
-    public $procesos = [];
+    public bool $formAbierto = false;
+    #[Locked] public ?int $editandoId = null;
 
-    private function refreshProcesos()
-    {
-        $this->procesos = $this->auditoria
-            ->procesos()
-            ->with(['area', 'auditor', 'responsable', 'normas'])
-            ->get();
-    }
+    public $area_id = '';
+    public $auditor_id = '';
+    public $responsable_id = '';
+    public array $normas = [];
 
-    public function mount(Auditoria $auditoria)
+    public function mount(Auditoria $auditoria): void
     {
         $this->authorize('view', $auditoria);
-        $this->auditoria = $auditoria;
-        $this->refreshProcesos();
+        $this->auditoriaId = $auditoria->id;
     }
 
-    // 👇 AGREGAR ESTO
-    public function updatedAreaId($value)
+    #[Computed]
+    public function auditoria(): Auditoria
     {
-        $area = Area::find($value);
-
-        $this->responsable_id = $area?->responsable_id;
+        return Auditoria::findOrFail($this->auditoriaId);
     }
 
-    public function rules()
+    /* ---------------------------------------------------------------------
+     | Catálogos
+     * ------------------------------------------------------------------- */
+
+    #[Computed]
+    public function areas(): Collection
+    {
+        return Area::orderBy('nombre')->get(['id', 'nombre', 'responsable_id']);
+    }
+
+    #[Computed]
+    public function auditores(): Collection
+    {
+        return User::role(['Admin', 'Auditor', 'LiderAuditorias'])->orderBy('name')->get(['id', 'name']);
+    }
+
+    #[Computed]
+    public function responsables(): Collection
+    {
+        return User::orderBy('name')->get(['id', 'name']);
+    }
+
+    /** Requisitos ISO agrupados por capítulo (4, 5, 6…). */
+    #[Computed]
+    public function capitulos(): Collection
+    {
+        $normas = NormaISO::orderBy('id')->get(['id', 'codigo', 'descripcion']);
+
+        return $normas
+            ->groupBy(fn ($n) => strtok((string) $n->codigo, '.'))
+            ->map(function (Collection $grupo, $cap) {
+                $titulo = $grupo->firstWhere('codigo', (string) $cap);
+
+                return [
+                    'capitulo' => $cap,
+                    'titulo'   => $titulo?->descripcion ?? "Capítulo {$cap}",
+                    'normas'   => $grupo->values(),
+                ];
+            })
+            ->values();
+    }
+
+    #[Computed]
+    public function procesos(): Collection
+    {
+        return $this->auditoria->procesos()
+            ->with(['area:id,nombre', 'auditor:id,name', 'responsable:id,name', 'normas:id,codigo,descripcion'])
+            ->withExists('informes as tiene_informe')
+            ->get()
+            ->sortBy('area.nombre')
+            ->values();
+    }
+
+    /** Áreas ya usadas en esta auditoría (para avisar en el selector). */
+    #[Computed]
+    public function areasUsadas(): array
+    {
+        return $this->procesos
+            ->reject(fn ($p) => $p->id === $this->editandoId)
+            ->pluck('area_id')
+            ->all();
+    }
+
+    /* ---------------------------------------------------------------------
+     | Formulario
+     * ------------------------------------------------------------------- */
+
+    public function nuevo(): void
+    {
+        $this->authorize('create', AuditoriaProceso::class);
+        $this->limpiarFormulario();
+        $this->formAbierto = true;
+    }
+
+    public function editar(int $id): void
+    {
+        $proceso = $this->buscarProceso($id);
+        $this->authorize('create', AuditoriaProceso::class);
+
+        $this->editandoId = $proceso->id;
+        $this->area_id = (string) $proceso->area_id;
+        $this->auditor_id = (string) $proceso->auditor_id;
+        $this->responsable_id = (string) $proceso->responsable_id;
+        $this->normas = $proceso->normas->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->resetValidation();
+        $this->formAbierto = true;
+    }
+
+    public function cancelar(): void
+    {
+        $this->limpiarFormulario();
+        $this->formAbierto = false;
+    }
+
+    /** Al elegir el área se propone su responsable. */
+    public function updatedAreaId($value): void
+    {
+        $responsable = $this->areas->firstWhere('id', (int) $value)?->responsable_id;
+
+        if ($responsable) {
+            $this->responsable_id = (string) $responsable;
+        }
+    }
+
+    protected function rules(): array
     {
         return [
-            'area_id' => 'required|exists:areas,id',
-            'auditor_id' => 'required|exists:users,id|different:responsable_id',
-            'responsable_id' => 'required|exists:users,id|different:auditor_id',
-            'normas' => 'required|array|min:1',
-            'normas.*' => 'exists:normas_iso,id',
+            'area_id' => [
+                'required',
+                'exists:areas,id',
+                Rule::unique('auditoria_proceso', 'area_id')
+                    ->where('auditoria_id', $this->auditoriaId)
+                    ->ignore($this->editandoId),
+            ],
+            'auditor_id'     => ['required', Rule::in($this->auditores->pluck('id')->all()), 'different:responsable_id'],
+            'responsable_id' => 'required|exists:users,id',
+            'normas'         => 'required|array|min:1',
+            'normas.*'       => 'exists:normas_iso,id',
         ];
     }
 
-
-    public function save()
-{
-    $this->validate();
-
-    DB::transaction(function () {
-        $proceso = AuditoriaProceso::create([
-            'auditoria_id'   => $this->auditoria->id,
-            'area_id'        => $this->area_id,
-            'auditor_id'     => $this->auditor_id,
-            'responsable_id' => $this->responsable_id,
-        ]);
-
-        $proceso->normas()->sync($this->normas);
-
-        $proceso->load(['auditoria', 'area', 'auditor', 'responsable', 'normas']);
-
-        if ($proceso->auditor) {
-            $proceso->auditor->notify(new AuditorAsignado($proceso, 'auditor'));
-        }
-
-        if ($proceso->responsable && $proceso->responsable_id !== $proceso->auditor_id) {
-            $proceso->responsable->notify(new AuditorAsignado($proceso, 'responsable'));
-        }
-    });
-
-    $this->procesos = $this->auditoria
-        ->procesos()
-        ->with(['area', 'auditor', 'responsable', 'normas'])
-        ->get();
-
-    $this->reset(['area_id', 'auditor_id', 'responsable_id', 'normas']);
-
-    $this->dispatch('swal', [
-        'icon' => 'success',
-        'title' => 'Proceso creado',
-        'text' => 'El proceso de auditoría se creó correctamente.',
-    ]);
-}
-
-
-
-    public function eliminar($id)
+    protected function messages(): array
     {
-        DB::transaction(function () use ($id) {
-
-            $proceso = AuditoriaProceso::findOrFail($id);
-            $proceso->normas()->detach();
-            $proceso->delete();
-        });
-
-        $this->refreshProcesos();
-        $this->dispatch('swal', [
-            'icon' => 'success',
-            'title' => 'Eliminado',
-            'text' => 'El proceso de auditoría fue eliminado correctamente.',
-        ]);
+        return [
+            'area_id.unique'       => 'Esta área ya tiene un proceso en esta auditoría.',
+            'auditor_id.in'        => 'El usuario seleccionado no tiene rol de auditor.',
+            'auditor_id.different' => 'El auditor no puede ser el responsable del área.',
+            'normas.required'      => 'Seleccione al menos un requisito ISO.',
+            'normas.min'           => 'Seleccione al menos un requisito ISO.',
+        ];
     }
 
+    protected function validationAttributes(): array
+    {
+        return ['area_id' => 'área', 'auditor_id' => 'auditor', 'responsable_id' => 'responsable'];
+    }
+
+    public function guardar(): void
+    {
+        $this->authorize('create', AuditoriaProceso::class);
+        $this->validate();
+
+        $anterior = $this->editandoId ? $this->buscarProceso($this->editandoId) : null;
+
+        $proceso = DB::transaction(function () use ($anterior) {
+            $datos = [
+                'area_id'        => $this->area_id,
+                'auditor_id'     => $this->auditor_id,
+                'responsable_id' => $this->responsable_id,
+            ];
+
+            $proceso = $anterior
+                ? tap($anterior)->update($datos)
+                : AuditoriaProceso::create($datos + ['auditoria_id' => $this->auditoriaId]);
+
+            $proceso->normas()->sync($this->normas);
+
+            return $proceso;
+        });
+
+        // Notificar solo a quien es nuevo en el proceso.
+        $this->notificar(
+            $proceso,
+            auditor: !$anterior || $anterior->wasChanged('auditor_id'),
+            responsable: !$anterior || $anterior->wasChanged('responsable_id') || $anterior->wasChanged('auditor_id'),
+        );
+
+        $this->toast('success', $anterior ? 'Proceso actualizado.' : 'Proceso creado y participantes notificados.');
+        $this->cancelar();
+        unset($this->procesos, $this->areasUsadas);
+    }
+
+    public function eliminar(int $id): void
+    {
+        $proceso = $this->buscarProceso($id);
+        $this->authorize('delete', $proceso);
+
+        // auditoria_norma cae por FK; informes y hallazgos, por el evento del modelo.
+        DB::transaction(fn () => $proceso->delete());
+
+        if ($this->editandoId === $id) {
+            $this->cancelar();
+        }
+
+        unset($this->procesos, $this->areasUsadas);
+        $this->toast('success', 'Proceso eliminado.');
+    }
+
+    /* ---------------------------------------------------------------------
+     | Helpers
+     * ------------------------------------------------------------------- */
+
+    private function buscarProceso(int $id): AuditoriaProceso
+    {
+        return AuditoriaProceso::where('auditoria_id', $this->auditoriaId)->findOrFail($id);
+    }
+
+    private function limpiarFormulario(): void
+    {
+        $this->reset(['editandoId', 'area_id', 'auditor_id', 'responsable_id', 'normas']);
+        $this->resetValidation();
+    }
+
+    private function notificar(AuditoriaProceso $proceso, bool $auditor, bool $responsable): void
+    {
+        try {
+            $proceso->load(['auditoria', 'area', 'auditor', 'responsable', 'normas']);
+
+            if ($auditor && $proceso->auditor) {
+                $proceso->auditor->notify(new AuditorAsignado($proceso, 'auditor'));
+            }
+            if ($responsable && $proceso->responsable && $proceso->responsable_id !== $proceso->auditor_id) {
+                $proceso->responsable->notify(new AuditorAsignado($proceso, 'responsable'));
+            }
+        } catch (\Throwable $e) {
+            // Un fallo de correo no debe deshacer el proceso ya guardado.
+            report($e);
+            $this->toast('warning', 'Proceso guardado, pero no se pudo enviar la notificación.');
+        }
+    }
+
+    private function toast(string $icon, string $title): void
+    {
+        $this->dispatch('toast', icon: $icon, title: $title);
+    }
 
     public function render()
     {
-        return view('livewire.create-auditoria-proceso', [
-            'areas' => Area::orderBy('nombre')->get(),
-            'auditores' => User::whereHas('roles', function ($query) {
-                $query->whereIn('name', ['Admin', 'Auditor', 'LiderAuditorias']);
-            })
-                ->select('id', 'name')
-                ->orderBy('name')
-                ->get(),
-            'responsables' => User::all(),
-            'normasIso' => NormaISO::orderBy('id')->get(),
-        ]);
+        return view('livewire.create-auditoria-proceso');
     }
 }

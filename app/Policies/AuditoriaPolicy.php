@@ -4,66 +4,38 @@ namespace App\Policies;
 
 use App\Models\Auditoria;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
+/**
+ * Admin y LiderAuditorias gestionan auditorías; los auditores solo las consultan.
+ * (Admin además pasa por Gate::after en AppServiceProvider.)
+ */
 class AuditoriaPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
+    public const GESTORES = ['Admin', 'LiderAuditorias'];
+
+    /** El acceso al módulo ya lo controla el permiso "Auditorias" en la ruta. */
     public function viewAny(User $user): bool
     {
-        return false;
+        return true;
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, Auditoria $auditoria)
+    public function view(User $user, Auditoria $auditoria): bool
     {
-        return
-            $user->hasRole('Admin') ||
-            $user->hasRole('LiderAuditorias') ||
-            $user->hasRole('Auditor');
+        return $user->hasAnyRole([...self::GESTORES, 'Auditor']);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        return false;
+        return $user->hasAnyRole(self::GESTORES);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Auditoria $auditoria): bool
     {
-        return false;
+        return $user->hasAnyRole(self::GESTORES);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Auditoria $auditoria): bool
     {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Auditoria $auditoria): bool
-    {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Auditoria $auditoria): bool
-    {
-        return false;
+        return $user->hasAnyRole(self::GESTORES);
     }
 }

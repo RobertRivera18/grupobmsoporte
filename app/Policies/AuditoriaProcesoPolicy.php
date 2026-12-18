@@ -4,70 +4,31 @@ namespace App\Policies;
 
 use App\Models\AuditoriaProceso;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
+/**
+ * Los gestores (Admin, LiderAuditorias) administran procesos; el auditor asignado
+ * puede ver el proceso y redactar su informe.
+ */
 class AuditoriaProcesoPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user): bool
+    public function view(User $user, AuditoriaProceso $proceso): bool
     {
-        return false;
+        return $user->hasAnyRole(AuditoriaPolicy::GESTORES) || $user->id === $proceso->auditor_id;
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, AuditoriaProceso $proceso)
-    {
-        return
-            $user->hasRole('Admin') ||
-            $user->hasRole('LiderAuditorias') ||
-            $user->id === $proceso->auditor_id;
-    }
-
-
-
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        return false;
+        return $user->hasAnyRole(AuditoriaPolicy::GESTORES);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
-    public function update(User $user, AuditoriaProceso $auditoriaProceso): bool
+    /** Redactar / editar el informe del proceso. */
+    public function update(User $user, AuditoriaProceso $proceso): bool
     {
-        return false;
+        return $this->view($user, $proceso);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
-    public function delete(User $user, AuditoriaProceso $auditoriaProceso): bool
+    public function delete(User $user, AuditoriaProceso $proceso): bool
     {
-       return
-            $user->hasRole('Admin') ||
-            $user->hasRole('LiderAuditorias');
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, AuditoriaProceso $auditoriaProceso): bool
-    {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, AuditoriaProceso $auditoriaProceso): bool
-    {
-        return false;
+        return $user->hasAnyRole(AuditoriaPolicy::GESTORES);
     }
 }

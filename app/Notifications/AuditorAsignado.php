@@ -30,16 +30,17 @@ class AuditorAsignado extends Notification
         $auditoria = $this->auditoriaProceso->auditoria;
         $area      = $this->auditoriaProceso->area;
         $auditor   = $this->auditoriaProceso->auditor;
+        $auditorNombre = $auditor?->name ?? '—';
         $normas = $this->auditoriaProceso->normas->map(function ($norma) {
             return "• {$norma->codigo} - {$norma->descripcion}";
         })->implode("\n"); 
         $codigosNormas = $this->auditoriaProceso->normas->pluck('codigo')->implode(', ');
 
-        $fechas = "del {$auditoria->fecha_inicio->format('d/m/Y')} al {$auditoria->fecha_fin->format('d/m/Y')}";
+        $fechas = 'del ' . $this->fecha($auditoria->fecha_inicio) . ' al ' . $this->fecha($auditoria->fecha_fin ?? $auditoria->fecha_inicio);
         $descripcion = match ($this->rol) {
             'auditor' => "Ha sido asignado como auditor del área \"{$area->nombre}\" para evaluar los procesos: {$codigosNormas}, correspondientes a la auditoría {$auditoria->anio}, programada {$fechas}.",
 
-            'responsable' => "El auditor asignado a su área \"{$area->nombre}\" es {$auditor->name}. Los procesos a evaluar son: {$codigosNormas}, correspondientes a la auditoría {$auditoria->anio}, programada {$fechas}.",
+            'responsable' => "El auditor asignado a su área \"{$area->nombre}\" es {$auditorNombre}. Los procesos a evaluar son: {$codigosNormas}, correspondientes a la auditoría {$auditoria->anio}, programada {$fechas}.",
 
             default => "Ha sido incluido dentro del proceso de auditoría del área {$area->nombre}.",
         };
@@ -57,10 +58,10 @@ class AuditorAsignado extends Notification
                 'titulo' => $titulo,
                 'descripcion' => $descripcion,
                 'area' => $area->nombre,
-                'auditor' => $auditor->name,
+                'auditor' => $auditorNombre,
                 'normas' => $normas, 
-                'fecha_inicio' => $auditoria->fecha_inicio->format('d/m/Y'),
-                'fecha_fin' => $auditoria->fecha_fin->format('d/m/Y'),
+                'fecha_inicio' => $this->fecha($auditoria->fecha_inicio),
+                'fecha_fin' => $this->fecha($auditoria->fecha_fin),
                 'url' => route('admin.auditorias.show', $auditoria),
             ]);
     }
@@ -70,9 +71,10 @@ class AuditorAsignado extends Notification
         $auditoria = $this->auditoriaProceso->auditoria;
         $area      = $this->auditoriaProceso->area;
         $auditor   = $this->auditoriaProceso->auditor;
-        $normas    = $this->auditoriaProceso->normas->pluck('nombre')->implode(', ');
+        $auditorNombre = $auditor?->name ?? '—';
+        $normas    = $this->auditoriaProceso->normas->pluck('codigo')->implode(', ');
 
-        $fechas = "del {$auditoria->fecha_inicio->format('d/m/Y')} al {$auditoria->fecha_fin->format('d/m/Y')}";
+        $fechas = 'del ' . $this->fecha($auditoria->fecha_inicio) . ' al ' . $this->fecha($auditoria->fecha_fin ?? $auditoria->fecha_inicio);
 
         $descripcion = match ($this->rol) {
 
@@ -81,7 +83,7 @@ class AuditorAsignado extends Notification
                 "{$auditoria->anio} que se llevará a cabo los días {$fechas}.",
 
             'responsable' => "Hola {$notifiable->name}, el auditor asignado a tu área \"{$area->nombre}\" " .
-                "es {$auditor->name}, en tus procesos asignados: {$normas}, durante la auditoría " .
+                "es {$auditorNombre}, en tus procesos asignados: {$normas}, durante la auditoría " .
                 "{$auditoria->anio} que se llevará a cabo los días {$fechas}.",
 
             default => "Has sido incluido en el proceso de auditoría del área \"{$area->nombre}\".",
@@ -100,10 +102,10 @@ class AuditorAsignado extends Notification
             'auditoria_id'         => $auditoria->id,
             'area_id'              => $area->id,
             'area_nombre'          => $area->nombre,
-            'auditor_nombre'       => $auditor->name,
+            'auditor_nombre'       => $auditorNombre,
             'anio'                 => $auditoria->anio,
-            'fecha_inicio'         => $auditoria->fecha_inicio->format('d/m/Y'),
-            'fecha_fin'            => $auditoria->fecha_fin->format('d/m/Y'),
+            'fecha_inicio'         => $this->fecha($auditoria->fecha_inicio),
+            'fecha_fin'            => $this->fecha($auditoria->fecha_fin),
             'normas'               => $normas,
             'rol'                  => $this->rol,
             'titulo'               => $titulo,
@@ -113,5 +115,10 @@ class AuditorAsignado extends Notification
             'ruta' =>               route('admin.auditorias.show', $auditoria),
             'message'              => $descripcion,
         ];
+    }
+
+    private function fecha($fecha): string
+    {
+        return $fecha?->format('d/m/Y') ?? '—';
     }
 }

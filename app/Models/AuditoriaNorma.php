@@ -19,6 +19,6 @@ class AuditoriaNorma extends Model
 
     public function norma()
     {
-        return $this->belongsTo(NormaIso::class, 'norma_iso_id');
+        return $this->belongsTo(NormaISO::class, 'norma_iso_id');
     }
 }

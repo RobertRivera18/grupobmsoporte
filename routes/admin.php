@@ -213,22 +213,23 @@ Route::prefix('indumentarias')->group(function () {
         ->name('admin.indumentarias.kardex.index');
 });
 
-//Carga Informes de Auditoria
-Route::get(
-    '/auditorias/{auditoria}/procesos/{proceso}',
-    [AuditoriaController::class, 'detalle']
-)->name('admin.auditorias.procesos.detalle')
-    ->middleware(['can:Auditorias']);
+// Auditorías internas
+Route::middleware(['can:Auditorias'])->group(function () {
+    Route::get('/auditorias/{auditoria}/procesos/{proceso}', [AuditoriaController::class, 'detalle'])
+        ->name('admin.auditorias.procesos.detalle');
 
-//Ruta Resoruce de Auditorias
-Route::resource('/auditorias', AuditoriaController::class)
-    ->names('admin.auditorias')
-    ->middleware(['can:Auditorias']);
-    
-Route::patch('auditorias/{auditoria}/estado', [AuditoriaController::class, 'cambiarEstado'])
-    ->name('admin.auditorias.cambiarEstado')
-    ->middleware(['can:Auditorias']);
-    
+    Route::get('/auditorias/{auditoria}/procesos/{proceso}/informe', [AuditoriaController::class, 'informe'])
+        ->name('admin.auditorias.procesos.informe');
+
+    Route::patch('/auditorias/{auditoria}/estado', [AuditoriaController::class, 'cambiarEstado'])
+        ->name('admin.auditorias.cambiarEstado');
+
+    // La eliminación se hace desde el componente Livewire del listado.
+    Route::resource('/auditorias', AuditoriaController::class)
+        ->except(['destroy'])
+        ->names('admin.auditorias');
+});
+
 Route::get('calendar', [CalendarController::class, 'index'])
     ->name('admin.calendar.index');
     
