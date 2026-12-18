@@ -107,6 +107,11 @@ class User extends Authenticatable
         return $this->hasMany(Ticket::class, 'soporte_asignado');
     }
 
+    public function actasCredencial()
+    {
+        return $this->hasMany(\App\Models\Actas::class, 'user_id');
+    }
+
     public function entregasIndumentaria()
     {
         return $this->hasMany(

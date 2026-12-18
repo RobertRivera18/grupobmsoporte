@@ -39,7 +39,7 @@ class CredencialCreada extends Notification
             ->subject('Nueva solicitud de credencial')
             ->line('Se ha generado una nueva solicitud de credencial.')
             ->line('Usuario: ' . $this->acta->user->name)
-            ->action('Ver solicitud', route('admin.credenciales.edit', $this->acta->id))
+            ->action('Ver solicitud', route('admin.credenciales.index'))
             ->line('Gracias.');
     }
 

@@ -85,6 +85,14 @@ Route::get('/credenciales', [CredencialesController::class, 'index'])
     ->middleware(['can:Gestion de Credenciales'])
     ->name('admin.credenciales.index');
 
+Route::get('/credenciales/{acta}/acta', [CredencialesController::class, 'acta'])
+    ->middleware(['can:Gestion de Credenciales'])
+    ->name('admin.credenciales.acta');
+
+Route::get('/credenciales/{acta}/firma', [CredencialesController::class, 'firma'])
+    ->middleware(['can:Gestion de Credenciales'])
+    ->name('admin.credenciales.firma');
+
 
 Route::resource('/tickets', TicketController::class)
     ->middleware(['can:Gestion de Tickets'])
