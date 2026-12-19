@@ -11,6 +11,7 @@ class Equipos extends Model
         'marca',
         'modelo',
         'serie',
+        'mac',
         'user_id',
         'ciudad',
         'datos',

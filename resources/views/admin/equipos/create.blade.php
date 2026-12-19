@@ -12,73 +12,54 @@
     ],
 ]">
     <x-slot name="action">
-        <a class="text-white bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-300 font-medium rounded-lg text-sm px-5 py-2.5 me-2 mb-2 dark:bg-gray-800 dark:hover:bg-gray-700 dark:focus:ring-gray-700 dark:border-gray-700"
-            href="{{ route('admin.equipos.create') }}">Nuevo</a>
+        <a href="{{ route('admin.equipos.index') }}"
+            class="inline-flex items-center gap-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 font-medium rounded-lg text-sm px-5 py-2.5 me-2 mb-2">
+            <i class="fas fa-arrow-left"></i>
+            Volver al listado
+        </a>
     </x-slot>
-    <form action="{{ route('admin.equipos.store') }}" method="POST" class="bg-white rounded-lg p-6 shadow-lg">
+
+    <form action="{{ route('admin.equipos.store') }}" method="POST" novalidate
+        x-data="{
+            enviando: false,
+            mac: @js(old('mac', '')),
+            get macLimpia() { return this.mac.replace(/[^0-9a-fA-F]/g, '') },
+            get macValida() { return this.macLimpia.length === 12 },
+            formatearMac() {
+                const hex = this.macLimpia.toUpperCase().slice(0, 12);
+                this.mac = hex.match(/.{1,2}/g)?.join(':') ?? '';
+            },
+        }"
+        @submit="enviando = true" class="max-w-4xl mx-auto space-y-6">
         @csrf
 
-        <x-validation-errors :errors="$errors" class="mb-4" />
-
-        <div class="mb-4">
-            <x-label class="mb-2">Nombre de Equipo</x-label>
-            <x-input class="w-full" type="text" name="nombre" value="{{ old('nombre') }}"
-                placeholder="Escriba el nombre del Equipo Informatico" />
-        </div>
-        <div class="mb-4">
-            <x-label class="mb-2">Marca de Equipo</x-label>
-            <x-input class="w-full" type="text" name="marca" value="{{ old('marca') }}"
-                placeholder="Escriba el marca del Equipo Informatico" />
-        </div>
-        <div class="mb-4">
-            <x-label class="mb-2">Modelo</x-label>
-            <x-input class="w-full" type="text" name="modelo" value="{{ old('modelo') }}"
-                placeholder="Escriba el modelo del Equipo Informatico" />
-        </div>
-        <div class="mb-4">
-            <x-label class="mb-2">Serie/IMEI de Equipo</x-label>
-            <x-input class="w-full" type="text" name="serie" value="{{ old('serie') }}"
-                placeholder="Escriba la serie del equipo" />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <div>
-                <x-label class="mb-2 block">Ubicación: Ciudad</x-label>
-                <x-select name="ciudad" class="w-full">
-                    <option value="1">Guayaquil</option>
-                    <option value="2">Quito</option>
-                </x-select>
+        {{-- Encabezado --}}
+        <div class="flex items-start gap-4">
+            <div class="flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 shrink-0">
+                <i class="fas fa-laptop text-xl"></i>
             </div>
-
             <div>
-                <x-label class="mb-2 block">Tipo de equipo</x-label>
-                <x-select name="tipo_equipo_id" class="w-full">
-                    @foreach ($tipoEquipos as $tipo)
-                        <option value="{{ $tipo->id }}">{{ $tipo->nombre }}</option>
-                    @endforeach
-                </x-select>
+                <h1 class="text-xl font-semibold text-gray-800">Registrar nuevo equipo</h1>
+                <p class="text-sm text-gray-500">
+                    Completa los datos del equipo. Los campos marcados con
+                    <span class="text-red-500 font-semibold">*</span> son obligatorios.
+                </p>
             </div>
         </div>
 
+        @include('admin.equipos.partials.form')
 
-        <div class="mb-4">
-            <x-label class="mb-2">Equipo Para:</x-label>
-            <x-select name='datos'>
-                <option value="1">Administrativos</option>
-                <option value="2">Tecnicos Claro/IMEI</option>
-                <option value="3">Equipos Tecnicos Medidores</option>
-
-            </x-select>
+        {{-- Acciones --}}
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pb-4">
+            <a href="{{ route('admin.equipos.index') }}"
+                class="inline-flex justify-center items-center px-5 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200">
+                Cancelar
+            </a>
+            <button type="submit" :disabled="enviando"
+                class="inline-flex justify-center items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:opacity-60 disabled:cursor-not-allowed">
+                <i class="fas" :class="enviando ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                <span x-text="enviando ? 'Guardando…' : 'Crear equipo'">Crear equipo</span>
+            </button>
         </div>
-
-        <div class="flex justify-end">
-            <x-button>
-                <i class="fas fa-save mr-2"></i>
-                Crear Equipo
-            </x-button>
-        </div>
-
-
     </form>
-
 </x-admin-layout>
