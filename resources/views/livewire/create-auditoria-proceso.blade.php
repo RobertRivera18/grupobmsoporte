@@ -1,5 +1,6 @@
 <section class="space-y-4"
-    x-on:toast.window="Swal.fire({ toast: true, position: 'top-end', icon: $event.detail.icon, title: $event.detail.title, timer: 3500, timerProgressBar: true, showConfirmButton: false })">
+    x-on:toast.window="Swal.fire({ toast: true, position: 'top-end', icon: $event.detail.icon, title: $event.detail.title, timer: 3500, timerProgressBar: true, showConfirmButton: false })"
+    x-on:resultado-correos.window="Swal.fire({ icon: $event.detail.icon, title: $event.detail.title, html: $event.detail.html, confirmButtonText: 'Entendido', confirmButtonColor: '#4f46e5' })">
 
     @php($puedeGestionar = auth()->user()->can('create', \App\Models\AuditoriaProceso::class))
 
@@ -145,6 +146,13 @@
         </form>
     @endif
 
+    {{-- Envío en curso (el correo se envía en la misma petición) --}}
+    <div wire:loading.flex wire:target="reenviar" role="status" class="fixed inset-0 z-50 items-center justify-center bg-gray-900/50">
+        <div class="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 text-sm font-medium text-gray-900 shadow-sm">
+            <i class="fas fa-circle-notch fa-spin text-indigo-500"></i> Enviando correos…
+        </div>
+    </div>
+
     {{-- Listado --}}
     <div class="relative overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <div wire:loading.flex wire:target="eliminar" class="absolute inset-0 z-10 items-center justify-center bg-white/60">
@@ -169,8 +177,16 @@
                                 @endif
                             </div>
                             <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                                <span><i class="fas fa-user-check mr-1 text-gray-400"></i>Auditor: <b class="font-medium text-gray-700">{{ $proceso->auditor?->name ?? '—' }}</b></span>
-                                <span><i class="fas fa-user-tie mr-1 text-gray-400"></i>Responsable: <b class="font-medium text-gray-700">{{ $proceso->responsable?->name ?? '—' }}</b></span>
+                                <span><i class="fas fa-user-check mr-1 text-gray-400"></i>Auditor: <b class="font-medium text-gray-700">{{ $proceso->auditor?->name ?? '—' }}</b>
+                                    @if ($puedeGestionar)
+                                        <span class="ml-1 text-[11px]">@include('livewire.partials.auditoria-correo', ['correo' => $this->correos["{$proceso->id}-auditor-{$proceso->auditor_id}"] ?? null])</span>
+                                    @endif
+                                </span>
+                                <span><i class="fas fa-user-tie mr-1 text-gray-400"></i>Responsable: <b class="font-medium text-gray-700">{{ $proceso->responsable?->name ?? '—' }}</b>
+                                    @if ($puedeGestionar)
+                                        <span class="ml-1 text-[11px]">@include('livewire.partials.auditoria-correo', ['correo' => $this->correos["{$proceso->id}-responsable-{$proceso->responsable_id}"] ?? null])</span>
+                                    @endif
+                                </span>
                             </div>
                             <div class="mt-2 flex flex-wrap gap-1" x-data="{ todo: false }">
                                 @foreach ($proceso->normas as $norma)
@@ -192,6 +208,24 @@
                                 </a>
                             @endcan
                             @if ($puedeGestionar)
+                                @if ($this->auditoria->estado !== 'cerrada')
+                                    <button type="button" title="Reenviar notificación" aria-label="Reenviar notificación"
+                                        wire:loading.attr="disabled" wire:target="reenviar({{ $proceso->id }})"
+                                        x-on:click="Swal.fire({
+                                            title: '¿Reenviar la notificación?',
+                                            html: @js('Se avisará por correo y en el sistema a <b>' . e($proceso->auditor?->name) . '</b> (auditor) y <b>' . e($proceso->responsable?->name) . '</b> (responsable).'),
+                                            icon: 'question',
+                                            showCancelButton: true,
+                                            confirmButtonText: 'Reenviar',
+                                            cancelButtonText: 'Cancelar',
+                                            confirmButtonColor: '#4f46e5',
+                                            reverseButtons: true,
+                                        }).then((r) => { if (r.isConfirmed) $wire.reenviar({{ $proceso->id }}) })"
+                                        class="rounded-lg p-2 text-gray-400 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-60">
+                                        <span wire:loading.remove wire:target="reenviar({{ $proceso->id }})"><i class="fas fa-paper-plane text-xs"></i></span>
+                                        <span wire:loading wire:target="reenviar({{ $proceso->id }})"><i class="fas fa-circle-notch fa-spin text-xs"></i></span>
+                                    </button>
+                                @endif
                                 <button type="button" wire:click="editar({{ $proceso->id }})" title="Editar proceso"
                                     class="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
                                     <i class="fas fa-pen text-xs"></i>

@@ -7,7 +7,7 @@ use App\Models\Auditoria;
 use App\Models\AuditoriaProceso;
 use App\Models\NormaISO;
 use App\Models\User;
-use App\Notifications\AuditorAsignado;
+use App\Services\NotificacionAuditoriaService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -93,6 +93,13 @@ class CreateAuditoriaProceso extends Component
             ->get()
             ->sortBy('area.nombre')
             ->values();
+    }
+
+    /** Estado del último correo, por "proceso-rol-usuario". */
+    #[Computed]
+    public function correos(): Collection
+    {
+        return app(NotificacionAuditoriaService::class)->estados($this->auditoriaId);
     }
 
     /** Áreas ya usadas en esta auditoría (para avisar en el selector). */
@@ -202,16 +209,30 @@ class CreateAuditoriaProceso extends Component
             return $proceso;
         });
 
-        // Notificar solo a quien es nuevo en el proceso.
-        $this->notificar(
-            $proceso,
-            auditor: !$anterior || $anterior->wasChanged('auditor_id'),
-            responsable: !$anterior || $anterior->wasChanged('responsable_id') || $anterior->wasChanged('auditor_id'),
-        );
+        // Solo se avisa a quien es nuevo; el responsable también se entera si cambia su auditor.
+        $cambioAuditor = !$anterior || $anterior->wasChanged('auditor_id');
+        $roles = array_keys(array_filter([
+            'auditor'     => $cambioAuditor,
+            'responsable' => $cambioAuditor || $anterior->wasChanged('responsable_id'),
+        ]));
 
-        $this->toast('success', $anterior ? 'Proceso actualizado.' : 'Proceso creado y participantes notificados.');
+        $this->notificar($proceso, $roles, $anterior ? 'Proceso actualizado.' : 'Proceso creado.');
         $this->cancelar();
         unset($this->procesos, $this->areasUsadas);
+    }
+
+    /** Vuelve a avisar al auditor y al responsable actuales del proceso. */
+    public function reenviar(int $id): void
+    {
+        $this->authorize('create', AuditoriaProceso::class);
+
+        if ($this->auditoria->estado === 'cerrada') {
+            $this->toast('warning', 'La auditoría está cerrada; no se envían avisos.');
+
+            return;
+        }
+
+        $this->notificar($this->buscarProceso($id), ['auditor', 'responsable']);
     }
 
     public function eliminar(int $id): void
@@ -245,22 +266,29 @@ class CreateAuditoriaProceso extends Component
         $this->resetValidation();
     }
 
-    private function notificar(AuditoriaProceso $proceso, bool $auditor, bool $responsable): void
+    /** Envía los avisos y muestra una ventana con el resultado real de cada correo. */
+    private function notificar(AuditoriaProceso $proceso, array $roles, string $prefijo = ''): void
     {
-        try {
-            $proceso->load(['auditoria', 'area', 'auditor', 'responsable', 'normas']);
+        $resultados = collect($roles ? app(NotificacionAuditoriaService::class)->enviar($proceso, $roles) : []);
+        unset($this->correos);
 
-            if ($auditor && $proceso->auditor) {
-                $proceso->auditor->notify(new AuditorAsignado($proceso, 'auditor'));
-            }
-            if ($responsable && $proceso->responsable && $proceso->responsable_id !== $proceso->auditor_id) {
-                $proceso->responsable->notify(new AuditorAsignado($proceso, 'responsable'));
-            }
-        } catch (\Throwable $e) {
-            // Un fallo de correo no debe deshacer el proceso ya guardado.
-            report($e);
-            $this->toast('warning', 'Proceso guardado, pero no se pudo enviar la notificación.');
+        if ($resultados->isEmpty()) {
+            $this->toast('success', $prefijo ?: 'No hay a quién notificar.');
+
+            return;
         }
+
+        $enviados = $resultados->where('estado', 'enviado')->count();
+
+        $this->dispatch('resultado-correos',
+            icon: $enviados === $resultados->count() ? 'success' : ($enviados ? 'warning' : 'error'),
+            title: match (true) {
+                $enviados === $resultados->count() => $enviados === 1 ? 'Correo enviado' : 'Correos enviados',
+                $enviados > 0                      => 'Algunos correos no se enviaron',
+                default                            => 'No se envió ningún correo',
+            },
+            html: view('livewire.partials.auditoria-resultado-correos', compact('resultados', 'prefijo'))->render(),
+        );
     }
 
     private function toast(string $icon, string $title): void

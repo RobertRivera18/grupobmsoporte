@@ -1,8 +1,4 @@
-{{--
-    Formulario compartido de crear / editar indumentaria.
-    Variables: $indumentaria, $ubicaciones, $tipos, $tallasPorTipo, $colores,
-               $stockNuevo, $stockUsado, $seleccionadas, $puedeEditarStock
---}}
+
 @php
     $esEdicion = $indumentaria->exists;
 

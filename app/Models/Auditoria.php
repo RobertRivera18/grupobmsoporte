@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Auditoria extends Model
 {
-    /** Estados válidos (enum de la tabla) con su etiqueta y color de UI. */
     public const ESTADOS = [
         'planificada' => ['label' => 'Planificada', 'color' => 'violet', 'icon' => 'fa-calendar-check'],
         'en_proceso'  => ['label' => 'En proceso',  'color' => 'amber',  'icon' => 'fa-spinner'],
@@ -35,7 +34,6 @@ class Auditoria extends Model
         ];
     }
 
-    /** Borra los procesos vía Eloquent para que limpien sus informes (ver AuditoriaProceso). */
     protected static function booted(): void
     {
         static::deleting(fn (Auditoria $auditoria) => $auditoria->procesos()->get()->each->delete());

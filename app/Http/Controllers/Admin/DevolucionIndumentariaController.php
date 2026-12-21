@@ -27,22 +27,13 @@ class DevolucionIndumentariaController extends Controller
         return view('admin.indumentarias.devoluciones.index', $this->stock->datosFormulario());
     }
 
-    /**
-     * Saldo del colaborador por prenda (JSON para el formulario): entregado,
-     * devuelto y lo que tiene en su poder. Las prendas sin entrega real no
-     * aparecen o tienen entregado_real = 0 → su devolución será histórica.
-     */
+    
     public function pendientes(User $user): JsonResponse
     {
         return response()->json($this->stock->saldoColaborador($user->id)->values());
     }
 
-    /**
-     * Registra la devolución: lo reutilizable vuelve al stock USADO de la bodega
-     * y el resto se da de baja. Si el colaborador no tiene ninguna entrega real
-     * de una prenda, se genera una entrega histórica que la respalda y la
-     * devolución queda marcada como histórica.
-     */
+
     public function store(DevolucionIndumentariaRequest $request): RedirectResponse
     {
         $datos = $request->validated();
@@ -59,7 +50,6 @@ class DevolucionIndumentariaController extends Controller
         $devolucion = DB::transaction(function () use ($datos, $lineas) {
             $saldo = $this->stock->saldoColaborador($datos['user_id'], $lineas->pluck('id')->all())->keyBy('id');
 
-            // Prendas sin ninguna entrega real → respaldo histórico.
             $historicas = $lineas->filter(fn ($l) => ($saldo[$l['id']]['entregado_real'] ?? 0) === 0);
 
             foreach ($lineas->diffKeys($historicas) as $l) {

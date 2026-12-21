@@ -44,10 +44,7 @@ class EntregaIndumentariasIndex extends Component
         return Ubicacion::visiblesPara()->orderBy('nombre')->pluck('nombre', 'id')->all();
     }
 
-    /**
-     * Anula una entrega y devuelve el stock a la bodega. No se permite si es
-     * histórica o si el colaborador ya devolvió parte de esas prendas.
-     */
+ 
     public function eliminar(int $id): void
     {
         $stock = app(StockIndumentariaService::class);
@@ -63,7 +60,6 @@ class EntregaIndumentariasIndex extends Component
                     return ['warning', 'Las entregas históricas se generan con una devolución y no pueden eliminarse.'];
                 }
 
-                // Lo devuelto no puede quedar por encima de lo entregado.
                 $porPrenda = $entrega->detalles->groupBy('indumentaria_id')->map->sum('cantidad');
                 $saldo = $stock->saldoColaborador($entrega->user_id, $porPrenda->keys()->all())->keyBy('id');
 

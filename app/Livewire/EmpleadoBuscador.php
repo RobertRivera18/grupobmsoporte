@@ -8,11 +8,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-/**
- * Buscador de colaboradores para formularios clásicos (POST): deja el id en
- * un input oculto y avisa al navegador con los eventos
- * "empleadoSeleccionado" / "empleadoLimpiado".
- */
+
 class EmpleadoBuscador extends Component
 {
     public string $search = '';
