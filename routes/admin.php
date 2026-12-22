@@ -231,6 +231,7 @@ Route::middleware(['can:Auditorias'])->group(function () {
 });
 
 Route::get('calendar', [CalendarController::class, 'index'])
+    ->middleware(['can:Auditorias'])
     ->name('admin.calendar.index');
     
 
