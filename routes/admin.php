@@ -236,6 +236,8 @@ Route::get('calendar', [CalendarController::class, 'index'])
     
 
 //Ruta para solicitud permiso equipo
+Route::get('/salidaequipos/{salidaequipo}/acta', [SalidaEquiposController::class, 'acta'])
+    ->name('admin.salidas.acta');
 Route::resource('/salidaequipos', SalidaEquiposController::class)
     ->names('admin.salidas');
 

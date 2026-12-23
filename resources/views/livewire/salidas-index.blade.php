@@ -103,7 +103,7 @@
                                 <i class="far fa-calendar text-gray-400"></i>
                                 {{ $salida->fecha_salida_solicitada?->format('d/m/Y') ?? '—' }}
                                 <i class="fas fa-arrow-right text-[9px] text-gray-300"></i>
-                                {{ $salida->fecha_retorno_estimada?->format('d/m/Y') ?? 'Sin definir' }}
+                                {{ $salida->fecha_retorno_estimada?->format('d/m/Y') ?? 'Indefinido' }}
                             </span>
                             @if ($salida->vencida)
                                 <span class="block mt-0.5 text-[11px] font-medium text-red-600"><i class="fas fa-triangle-exclamation"></i> Retorno vencido</span>

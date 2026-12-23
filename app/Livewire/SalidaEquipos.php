@@ -16,6 +16,7 @@ class SalidaEquipos extends Component
     public ?int $equipo_id = null;
     public string $fecha_salida_solicitada = '';
     public string $fecha_retorno_estimada = '';
+    public bool $indefinido = false;
     public string $motivo = '';
 
     public function mount(): void
@@ -43,7 +44,10 @@ class SalidaEquipos extends Component
             // Solo equipos propios y sin otra solicitud abierta
             'equipo_id' => ['required', 'integer', Rule::in($disponibles)],
             'fecha_salida_solicitada' => ['required', 'date', 'after_or_equal:today'],
-            'fecha_retorno_estimada' => ['required', 'date', 'after_or_equal:fecha_salida_solicitada'],
+            // Sin fecha de retorno (null) = permiso por tiempo indefinido
+            'fecha_retorno_estimada' => $this->indefinido
+                ? ['exclude']
+                : ['required', 'date', 'after_or_equal:fecha_salida_solicitada'],
             'motivo' => ['required', 'string', 'min:10', 'max:' . self::MOTIVO_MAX],
         ];
     }
@@ -64,6 +68,12 @@ class SalidaEquipos extends Component
 
     public function updated($propiedad): void
     {
+        if ($propiedad === 'indefinido') {
+            $this->fecha_retorno_estimada = '';
+            $this->resetValidation('fecha_retorno_estimada');
+            return;
+        }
+
         // Validación en vivo campo a campo, sin esperar al envío
         if ($propiedad !== 'motivo') {
             $this->validateOnly($propiedad);
@@ -80,23 +90,21 @@ class SalidaEquipos extends Component
         $this->motivo = trim($this->motivo);
         $datos = $this->validate();
 
-        $creada = DB::transaction(function () use ($datos) {
+        $salida = DB::transaction(function () use ($datos) {
             // Re-verifica con bloqueo para evitar dos solicitudes simultáneas del mismo equipo
             $ocupado = SalidaEquipo::where('equipo_id', $datos['equipo_id'])->activas()->lockForUpdate()->exists();
 
             if ($ocupado) {
-                return false;
+                return null;
             }
 
-            SalidaEquipo::create($datos + [
+            return SalidaEquipo::create($datos + [
                 'usuario_id' => Auth::id(),
                 'estado' => SalidaEquipo::PENDIENTE,
             ]);
-
-            return true;
         });
 
-        if (!$creada) {
+        if (!$salida) {
             unset($this->equipos);
             $this->addError('equipo_id', 'Este equipo ya tiene una solicitud en curso.');
             return;
@@ -105,10 +113,10 @@ class SalidaEquipos extends Component
         session()->flash('swal', [
             'icon' => 'success',
             'title' => 'Solicitud enviada',
-            'text' => 'Te avisaremos cuando sea revisada.',
+            'text' => 'Ya puedes descargar el acta de salida desde esta página.',
         ]);
 
-        return $this->redirectRoute('admin.salidas.index', navigate: false);
+        return $this->redirectRoute('admin.salidas.edit', $salida, navigate: false);
     }
 
     public function render()

@@ -93,8 +93,9 @@
                     <div>
                         <label for="fecha_retorno" class="block text-xs font-medium text-gray-600 mb-1">Retorno estimado</label>
                         <input id="fecha_retorno" type="date" wire:model.blur="fecha_retorno_estimada"
-                            min="{{ $fecha_salida_solicitada ?: today()->toDateString() }}"
+                            min="{{ $fecha_salida_solicitada ?: today()->toDateString() }}" @disabled($indefinido)
                             @class([
+                                'disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed',
                                 'w-full text-sm rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500',
                                 'border-red-300' => $errors->has('fecha_retorno_estimada'),
                                 'border-gray-200' => !$errors->has('fecha_retorno_estimada'),
@@ -104,6 +105,13 @@
                         @enderror
                     </div>
                 </div>
+                <label class="mt-3 flex items-start gap-2.5 cursor-pointer">
+                    <input type="checkbox" wire:model.live="indefinido" class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>
+                        <span class="block text-sm font-medium text-gray-900">Por tiempo indefinido</span>
+                        <span class="block text-xs text-gray-500">Permiso permanente para sacar el equipo, sin fecha de retorno.</span>
+                    </span>
+                </label>
                 @if ($fecha_salida_solicitada && $fecha_retorno_estimada && !$errors->hasAny(['fecha_salida_solicitada', 'fecha_retorno_estimada']))
                     @php
                         $dias = \Illuminate\Support\Carbon::parse($fecha_salida_solicitada)->diffInDays(\Illuminate\Support\Carbon::parse($fecha_retorno_estimada)) + 1;

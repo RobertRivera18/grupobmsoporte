@@ -40,9 +40,17 @@
             <p class="text-sm text-gray-500">Creada el {{ $s->created_at?->format('d/m/Y \a \l\a\s H:i') }}</p>
         </div>
 
-        {{-- Acciones del revisor según el estado --}}
-        @if ($esRevisor)
-            <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2">
+            @unless ($rechazada)
+                <a href="{{ route('admin.salidas.acta', $s) }}"
+                    title="{{ $s->autorizada ? 'Acta con la firma de TIC' : 'La firma de TIC se incluye cuando la solicitud es aprobada' }}"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg">
+                    <i class="fas fa-file-word text-blue-600"></i> Descargar acta
+                </a>
+            @endunless
+
+            {{-- Acciones del revisor según el estado --}}
+            @if ($esRevisor)
                 @if ($s->puedePasarA(SalidaEquipo::RECHAZADO))
                     <button type="button" wire:click="abrirModalRechazo" wire:loading.attr="disabled"
                         class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg disabled:opacity-50">
@@ -76,8 +84,8 @@
                         Registrar devolución
                     </button>
                 @endif
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
     <div class="grid lg:grid-cols-3 gap-5">
@@ -121,12 +129,12 @@
                     <div class="rounded-lg bg-gray-50 px-4 py-3">
                         <p class="text-xs text-gray-500">Retorno estimado</p>
                         <p @class(['text-sm font-semibold', 'text-red-600' => $s->vencida, 'text-gray-900' => !$s->vencida])>
-                            {{ $s->fecha_retorno_estimada?->format('d/m/Y') ?? 'Sin definir' }}
+                            {{ $s->fecha_retorno_estimada?->format('d/m/Y') ?? 'Sin fecha' }}
                         </p>
                     </div>
                     <div class="rounded-lg bg-gray-50 px-4 py-3">
                         <p class="text-xs text-gray-500">Duración</p>
-                        <p class="text-sm font-semibold text-gray-900">{{ $dias ? $dias . ' día(s)' : '—' }}</p>
+                        <p class="text-sm font-semibold text-gray-900">{{ $s->indefinida ? 'Tiempo indefinido' : ($dias ? $dias . ' día(s)' : '—') }}</p>
                     </div>
                 </div>
                 <div>

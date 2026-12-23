@@ -113,6 +113,18 @@ class SalidaEquipo extends Model
         return in_array($estado, self::TRANSICIONES[$this->estado] ?? [], true);
     }
 
+    /** Aprobada por un revisor, aunque el equipo ya haya salido o vuelto. */
+    public function getAutorizadaAttribute(): bool
+    {
+        return in_array($this->estado, [self::APROBADO, self::ENTREGADO, self::DEVUELTO], true);
+    }
+
+    /** Permiso permanente: se guarda sin fecha de retorno. */
+    public function getIndefinidaAttribute(): bool
+    {
+        return $this->fecha_retorno_estimada === null;
+    }
+
     /** Retorno estimado vencido y el equipo sigue fuera. */
     public function getVencidaAttribute(): bool
     {
